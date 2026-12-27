@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forward Proxy vs Reverse Proxy Explained Interactively — LiveSpec</title>
+  <meta name="description" content="Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/forward-vs-reverse-proxy/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/forward-vs-reverse-proxy/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/forward-vs-reverse-proxy/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="Forward Proxy vs Reverse Proxy Explained Interactively — LiveSpec" />
+  <meta property="og:description" content="Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/forward-vs-reverse-proxy/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/forward-vs-reverse-proxy.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Forward Proxy vs Reverse Proxy: What Is the Difference?","description":"Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.","inLanguage":"en","dateModified":"2026-12-27","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/forward-vs-reverse-proxy/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the simplest rule to tell them apart?","acceptedAnswer":{"@type":"Answer","text":"Ask whose identity is hidden: hiding clients from the Internet is a Forward Proxy; hiding origin servers from the Internet is a Reverse Proxy."}},{"@type":"Question","name":"Are Nginx, Cloudflare, and HAProxy forward or reverse proxies?","acceptedAnswer":{"@type":"Answer","text":"In typical web deployments they act as Reverse Proxies — accepting public traffic, terminating TLS, caching, and load balancing across private origin servers."}},{"@type":"Question","name":"Can a destination server still learn my IP behind a Forward Proxy?","acceptedAnswer":{"@type":"Answer","text":"At the TCP layer it only sees the proxy's IP. However, if the proxy appends a Forwarded (RFC 7239) or X-Forwarded-For header, the destination can still read the original client address."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 min interactive</span></div>
+      <h1>Forward Proxy vs Reverse Proxy: What Is the Difference?</h1>
+      <p class="ls-lead">Both are HTTP intermediaries under RFC 9110, yet they sit on opposite sides of the trust boundary: a Forward Proxy acts on behalf of clients going out to the Internet, while a Reverse Proxy acts on behalf of origin servers receiving incoming traffic.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="px-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="px-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="px-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="px-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="px-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="px-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="px-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="px-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="px-prev" class="sim-btn-ghost"></button>
+        <button id="px-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="px-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Selector + Forwarded Header toggle -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="px-mode-group"></div>
+      <button id="px-fwd-toggle" class="sim-choice accent-orange" aria-pressed="false" style="font-weight:700;"></button>
+    </div>
+
+    <!-- Topology Diagram -->
+    <div class="sim-svg-wrap">
+      <svg viewBox="0 0 860 190" class="sim-svg" role="img" aria-label="Forward Proxy vs Reverse Proxy topology">
+        <defs>
+          <marker id="px-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9b9991"></path></marker>
+          <marker id="px-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"></path></marker>
+          <marker id="px-arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e05a1e"></path></marker>
+        </defs>
+
+        <!-- Trust zone highlight -->
+        <rect id="px-zone" x="24" y="20" width="380" height="150" rx="16" fill="#2563eb" fill-opacity="0.06" stroke="#2563eb" stroke-dasharray="6 5" stroke-width="1.5"></rect>
+        <text id="px-zone-lbl" x="40" y="42" fill="#2563eb" font-size="12" font-weight="700" class="mono"></text>
+
+        <!-- Connectors -->
+        <path id="px-l1" d="M 184 98 L 258 98" fill="none" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#px-arr-blue)"></path>
+        <path id="px-l2" d="M 404 98 L 498 98" fill="none" stroke="#9b9991" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#px-arr)"></path>
+        <path id="px-l3" d="M 618 98 L 690 98" fill="none" stroke="#e05a1e" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#px-arr-orange)" opacity="0.2"></path>
+
+        <!-- Node 1: Client -->
+        <g transform="translate(46, 56)">
+          <rect width="136" height="84" rx="12" fill="var(--bg)" stroke="#9b9991" stroke-width="1.5"></rect>
+          <text x="68" y="34" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Client</text>
+          <text x="68" y="56" text-anchor="middle" fill="var(--muted)" font-size="12" class="mono">203.0.113.10</text>
+        </g>
+
+        <!-- Node 2: Middle/Proxy slot (moves logically by visibility) -->
+        <g id="px-fwd-node" transform="translate(260, 52)">
+          <rect width="142" height="92" rx="12" fill="var(--bg)" stroke="#2563eb" stroke-width="2"></rect>
+          <text x="71" y="28" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="700" class="mono">FORWARD PROXY</text>
+          <text x="71" y="52" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">198.51.100.5</text>
+          <text id="px-fwd-sub" x="71" y="72" text-anchor="middle" fill="var(--muted)" font-size="11"></text>
+        </g>
+
+        <!-- Node 3: Reverse Proxy (right side) -->
+        <g id="px-rev-node" transform="translate(476, 52)" opacity="0.2">
+          <rect width="142" height="92" rx="12" fill="var(--bg)" stroke="#e05a1e" stroke-width="2"></rect>
+          <text x="71" y="28" text-anchor="middle" fill="#e05a1e" font-size="12" font-weight="700" class="mono">REVERSE PROXY</text>
+          <text x="71" y="52" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600">93.184.216.34</text>
+          <text id="px-rev-sub" x="71" y="72" text-anchor="middle" fill="var(--muted)" font-size="11"></text>
+        </g>
+
+        <!-- Node 4: Origin Server -->
+        <g transform="translate(692, 56)">
+          <rect width="136" height="84" rx="12" fill="var(--bg)" stroke="#9b9991" stroke-width="1.5"></rect>
+          <text x="68" y="34" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Origin Server</text>
+          <text id="px-origin-ip" x="68" y="56" text-anchor="middle" fill="var(--muted)" font-size="12" class="mono">10.0.2.15</text>
+        </g>
+
+        <!-- Internet badge -->
+        <g transform="translate(438, 154)">
+          <rect x="-40" y="0" width="80" height="24" rx="12" fill="var(--surface-alt)" stroke="#9b9991" stroke-opacity="0.5"></rect>
+          <text x="0" y="16" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="700" class="mono">INTERNET</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="px-k1"></div><div class="sim-readout-v mono" id="px-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="px-k2"></div><div class="sim-readout-v mono" id="px-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="px-k3"></div><div class="sim-readout-v" id="px-v3" style="color:var(--teal);"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="px-hdr-title"></strong>
+    <div id="px-layers" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="px-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="px-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="px-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="px-ev-sub"></div>
+      </div>
+      <button id="px-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="px-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    fwdToggle: 'Send Forwarded header (RFC 7239)',
+    k1: 'IP seen by Origin Server', k2: 'IP seen by Client', k3: 'Who it protects',
+    hdrTitle: 'What passes through the HTTP boundary',
+    badgeHide: 'HIDDEN', badgeExp: 'VISIBLE', badgeFwd: 'FORWARDED',
+    modes: [
+      { id: 'forward', label: 'Forward Proxy', zone: 'CLIENT-SIDE ZONE', zoneColor: '#2563eb',
+        originIp: '93.184.216.34', clientSees: '93.184.216.34',
+        originSeesOff: '198.51.100.5 (proxy)', originSeesOn: '198.51.100.5 + hdr 203.0.113.10',
+        protects: 'Clients (outbound control, privacy, cache)',
+        fwdSub: 'Masks client IP', revSub: '',
+        why: 'A Forward Proxy acts on behalf of the client. The origin server only sees the proxy IP at TCP level unless the proxy explicitly adds a Forwarded header (RFC 7239).'
+      },
+      { id: 'reverse', label: 'Reverse Proxy', zone: 'SERVER-SIDE ZONE', zoneColor: '#e05a1e',
+        originIp: '10.0.2.15 (private)', clientSees: '93.184.216.34 (proxy)',
+        originSeesOff: '93.184.216.34 (proxy)', originSeesOn: '93.184.216.34 + hdr 203.0.113.10',
+        protects: 'Origin servers (TLS, WAF, load balancing)',
+        fwdSub: '', revSub: 'Masks origin IP',
+        why: 'A Reverse Proxy (called a gateway in RFC 9110 §3.7) sits in front of private origin servers. Clients talk only to the proxy IP, while backends receive optional client metadata via RFC 7239.'
+      }
+    ],
+    steps: [
+      { title: 'Forward Proxy protects the client side', desc: 'Clients route outbound requests through a Forward Proxy. The destination sees the proxy IP (198.51.100.5) instead of the real client IP.', mode: 'forward', fwd: false },
+      { title: 'Reverse Proxy protects the server side', desc: 'Public clients connect to the Reverse Proxy (93.184.216.34), which hides private origin servers (10.0.2.15) behind it and balances traffic.', mode: 'reverse', fwd: false },
+      { title: 'Forwarded header reveals client IP to backend', desc: 'Toggle RFC 7239 on: the proxy appends Forwarded: for=203.0.113.10 so the app behind it can still apply rate limits or geo rules.', mode: 'reverse', fwd: true }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Intermediary roles defined by IETF HTTP specifications.',
+    evidence: [
+      { title: 'RFC 9110 · §3.7 Intermediaries', color: 'var(--cobalt)', text: 'Defines proxy (client-chosen intermediary), gateway/reverse proxy (server-side intermediary), and tunnel (blind relay).' },
+      { title: 'RFC 7239 · Forwarded Header', color: 'var(--orange)', text: 'Standardizes how HTTP proxies report the original client address (`for=`) and protocol (`proto=`) to downstream servers.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    fwdToggle: 'Gửi header Forwarded (RFC 7239)',
+    k1: 'Origin Server thấy IP nào?', k2: 'Client thấy IP nào?', k3: 'Bảo vệ cho bên nào?',
+    hdrTitle: 'Dữ liệu đi qua ranh giới HTTP trung gian',
+    badgeHide: 'ĐÃ ẨN', badgeExp: 'THẤY RÕ', badgeFwd: 'CHUYỂN TIẾP',
+    modes: [
+      { id: 'forward', label: 'Forward Proxy', zone: 'VÙNG PHÍA CLIENT', zoneColor: '#2563eb',
+        originIp: '93.184.216.34', clientSees: '93.184.216.34',
+        originSeesOff: '198.51.100.5 (proxy)', originSeesOn: '198.51.100.5 + hdr 203.0.113.10',
+        protects: 'Client (ẩn IP, kiểm soát outbound, cache)',
+        fwdSub: 'Che IP client', revSub: '',
+        why: 'Forward Proxy đại diện cho phía Client. Ở tầng TCP, server đích chỉ thấy IP của proxy trừ khi proxy chủ động gắn thêm header Forwarded (RFC 7239).'
+      },
+      { id: 'reverse', label: 'Reverse Proxy', zone: 'VÙNG PHÍA SERVER', zoneColor: '#e05a1e',
+        originIp: '10.0.2.15 (nội bộ)', clientSees: '93.184.216.34 (proxy)',
+        originSeesOff: '93.184.216.34 (proxy)', originSeesOn: '93.184.216.34 + hdr 203.0.113.10',
+        protects: 'Server gốc (TLS, WAF, cân bằng tải)',
+        fwdSub: '', revSub: 'Che IP server',
+        why: 'Reverse Proxy (gọi là gateway trong RFC 9110 §3.7) đứng trước cụm server nội bộ. Client chỉ giao tiếp với IP của proxy; server phía sau chỉ biết IP client nếu proxy chuyển tiếp header RFC 7239.'
+      }
+    ],
+    steps: [
+      { title: 'Forward Proxy bảo vệ phía Client', desc: 'Lưu lượng ra ngoài đi qua Forward Proxy. Server đích chỉ thấy IP proxy (198.51.100.5) thay vì IP thật của client.', mode: 'forward', fwd: false },
+      { title: 'Reverse Proxy bảo vệ phía Server', desc: 'Client ngoài Internet chỉ kết nối vào Reverse Proxy (93.184.216.34), giúp giấu kín IP server gốc (10.0.2.15) và cân bằng tải.', mode: 'reverse', fwd: false },
+      { title: 'Header Forwarded báo IP thật cho backend', desc: 'Khi bật RFC 7239, proxy gắn Forwarded: for=203.0.113.10 để backend phía sau có thể áp dụng rate-limit hoặc log chính xác.', mode: 'reverse', fwd: true }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Vai trò trung gian HTTP theo đặc tả IETF.',
+    evidence: [
+      { title: 'RFC 9110 · §3.7 Intermediaries', color: 'var(--cobalt)', text: 'Định nghĩa proxy (phía client chọn), gateway/reverse proxy (phía server) và tunnel (chuyển tiếp thuần).' },
+      { title: 'RFC 7239 · Forwarded Header', color: 'var(--orange)', text: 'Chuẩn hóa cách proxy truyền địa chỉ client gốc (`for=`) và giao thức (`proto=`) về cho server phía sau.' }
+    ]
+  };
+
+  const state = { mode: 'forward', fwd: false, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('px-tab-explore').textContent = T.tabExplore;
+  byId('px-tab-studio').textContent = T.tabStudio;
+  byId('px-btn-evidence').textContent = T.btnEvidence;
+  byId('px-prev').textContent = T.btnPrev;
+  byId('px-fwd-toggle').textContent = T.fwdToggle;
+  byId('px-k1').textContent = T.k1;
+  byId('px-k2').textContent = T.k2;
+  byId('px-k3').textContent = T.k3;
+  byId('px-hdr-title').textContent = T.hdrTitle;
+  byId('px-ev-title').textContent = T.evTitle;
+  byId('px-ev-sub').textContent = T.evSub;
+  byId('px-ev-close').textContent = T.btnClose;
+
+  byId('px-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="min-width:140px;font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('px-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const isFwd = state.mode === 'forward';
+    document.querySelectorAll('#px-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('px-fwd-toggle').setAttribute('aria-pressed', String(state.fwd));
+
+    const zone = byId('px-zone'), zlbl = byId('px-zone-lbl');
+    if (isFwd) {
+      zone.setAttribute('x', '24'); zone.setAttribute('width', '396');
+      zone.setAttribute('fill', '#2563eb'); zone.setAttribute('stroke', '#2563eb');
+      zlbl.setAttribute('x', '40'); zlbl.setAttribute('fill', '#2563eb');
+      byId('px-fwd-node').setAttribute('opacity', '1');
+      byId('px-rev-node').setAttribute('opacity', '0.22');
+      byId('px-l1').setAttribute('opacity', '1');
+      byId('px-l3').setAttribute('opacity', '0.2');
+    } else {
+      zone.setAttribute('x', '456'); zone.setAttribute('width', '388');
+      zone.setAttribute('fill', '#e05a1e'); zone.setAttribute('stroke', '#e05a1e');
+      zlbl.setAttribute('x', '472'); zlbl.setAttribute('fill', '#e05a1e');
+      byId('px-fwd-node').setAttribute('opacity', '0.22');
+      byId('px-rev-node').setAttribute('opacity', '1');
+      byId('px-l1').setAttribute('opacity', '0.22');
+      byId('px-l3').setAttribute('opacity', '1');
+    }
+    zlbl.textContent = m.zone;
+    byId('px-fwd-sub').textContent = m.fwdSub;
+    byId('px-rev-sub').textContent = m.revSub;
+    byId('px-origin-ip').textContent = m.originIp;
+
+    byId('px-v1').textContent = state.fwd ? m.originSeesOn : m.originSeesOff;
+    byId('px-v2').textContent = m.clientSees;
+    byId('px-v3').textContent = m.protects;
+
+    const layers = [
+      { code: 'TCP Source IP', val: isFwd ? '198.51.100.5 (Forward Proxy)' : '93.184.216.34 (Reverse Proxy)', status: 'hid' },
+      { code: 'HTTP Forwarded (RFC 7239)', val: state.fwd ? 'Forwarded: for=203.0.113.10;proto=https' : '— (not appended)', status: state.fwd ? 'fwd' : 'hid' },
+      { code: 'Origin Server IP', val: isFwd ? '93.184.216.34 (public)' : '10.0.2.15 (hidden behind Reverse Proxy)', status: isFwd ? 'exp' : 'hid' }
+    ];
+    byId('px-layers').innerHTML = layers.map(l => {
+      const cls = l.status === 'exp' ? 'sim-layer-exp' : (l.status === 'fwd' ? 'sim-layer-skip' : 'sim-layer-hid');
+      const bCls = l.status === 'exp' ? 'ls-badge-orange' : (l.status === 'fwd' ? 'ls-badge-gold' : 'ls-badge-teal');
+      const bTxt = l.status === 'exp' ? T.badgeExp : (l.status === 'fwd' ? T.badgeFwd : T.badgeHide);
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${l.code}</div><div class="mono" style="font-size:13px;margin-top:2px;">${l.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${bTxt}</span></div>`;
+    }).join('');
+    byId('px-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('px-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('px-step-title').textContent = s.title;
+    byId('px-step-desc').textContent = s.desc;
+    byId('px-prev').disabled = state.step === 0;
+    byId('px-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('px-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('px-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.fwd = T.steps[state.step].fwd;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('px-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('px-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('px-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('px-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('px-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('px-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('px-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('px-fwd-toggle').addEventListener('click', () => { state.fwd = !state.fwd; render(); });
+  byId('px-btn-evidence').addEventListener('click', () => byId('px-ev-panel').classList.toggle('hidden'));
+  byId('px-ev-close').addEventListener('click', () => byId('px-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#px-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>A Forward Proxy sits in front of clients: it masks client IPs from origin servers, enforces outbound policies, and caches responses.</li><li>A Reverse Proxy (called a gateway in RFC 9110) sits in front of servers: it hides origin topology, terminates TLS, balances load, and absorbs attacks.</li><li>HTTP intermediaries can optionally pass original client metadata downstream using the standardized Forwarded header (RFC 7239).</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>What is the simplest rule to tell them apart?</h3><p>Ask whose identity is hidden: hiding clients from the Internet is a Forward Proxy; hiding origin servers from the Internet is a Reverse Proxy.</p></article><article class="ls-faq-item"><h3>Are Nginx, Cloudflare, and HAProxy forward or reverse proxies?</h3><p>In typical web deployments they act as Reverse Proxies — accepting public traffic, terminating TLS, caching, and load balancing across private origin servers.</p></article><article class="ls-faq-item"><h3>Can a destination server still learn my IP behind a Forward Proxy?</h3><p>At the TCP layer it only sees the proxy's IP. However, if the proxy appends a Forwarded (RFC 7239) or X-Forwarded-For header, the destination can still read the original client address.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-3.7" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — HTTP Semantics — §3.7 Intermediaries (Proxy, Gateway, Tunnel)</li><li><a href="https://datatracker.ietf.org/doc/html/rfc7239" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 7239</strong></a> — Forwarded HTTP Extension</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: RFC 9110 §3.7 formally refers to a Reverse Proxy as a &quot;gateway&quot; — an intermediary that acts as if it were the origin server for the outbound client.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
