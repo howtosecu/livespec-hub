@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>So sánh Proxy vs VPN (per-app vs system-wide) — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/proxy-vs-vpn-routing/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/proxy-vs-vpn-routing/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/proxy-vs-vpn-routing/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="So sánh Proxy vs VPN (per-app vs system-wide) — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/proxy-vs-vpn-routing/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/proxy-vs-vpn-routing.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Proxy vs VPN khác nhau thế nào về định tuyến & mã hóa?","description":"Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.","inLanguage":"vi","dateModified":"2026-12-27","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/proxy-vs-vpn-routing/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Khi nào nên chọn Proxy thay vì VPN?","acceptedAnswer":{"@type":"Answer","text":"Khi bạn chỉ muốn định tuyến một ứng dụng/profile trình duyệt cụ thể, cần đổi IP nhanh theo phiên, hoặc tránh overhead mã hóa toàn hệ thống cho mọi tác vụ nền."}},{"@type":"Question","name":"Tại sao dùng Proxy vẫn có thể bị lộ DNS?","acceptedAnswer":{"@type":"Answer","text":"Nếu ứng dụng tự phân giải DNS cục bộ (OS resolver) trước khi gửi IP vào proxy thì truy vấn DNS vẫn đi ra ngoài qua ISP. Cần bật Remote DNS (ví dụ SOCKS5h) hoặc DoH/DoT."}},{"@type":"Question","name":"VPN có thay thế hoàn toàn HTTPS không?","acceptedAnswer":{"@type":"Answer","text":"Không. VPN chỉ mã hóa đoạn đường từ thiết bị của bạn tới máy chủ VPN. Từ máy chủ VPN tới website đích, dữ liệu vẫn cần HTTPS/TLS để bảo mật đầu-cuối."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 phút tương tác</span></div>
+      <h1>Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h1>
+      <p class="ls-lead">Proxy và VPN đều có thể đổi địa chỉ IP hiển thị trước website, nhưng hoạt động ở hai tầng khác hẳn nhau: Proxy chỉ định tuyến theo từng ứng dụng và không tự mã hóa, còn VPN tạo một giao diện mạng ảo ở tầng hệ điều hành (L3) để bọc mã hóa toàn bộ lưu lượng.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="pv-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="pv-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="pv-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="pv-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="pv-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="pv-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="pv-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="pv-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="pv-prev" class="sim-btn-ghost"></button>
+        <button id="pv-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="pv-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Selector + Metrics -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="pv-mode-group"></div>
+      <span id="pv-scope-badge" class="ls-badge mono"></span>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="pv-k1"></div><div class="sim-readout-v mono" id="pv-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="pv-k2"></div><div class="sim-readout-v" id="pv-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="pv-k3"></div><div class="sim-readout-v" id="pv-v3"></div></div>
+    </div>
+  </section>
+
+  <!-- Per-app routing table -->
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="pv-tbl-title"></strong>
+    <div id="pv-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="pv-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="pv-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="pv-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="pv-ev-sub"></div>
+      </div>
+      <button id="pv-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-3" id="pv-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Routing scope', k2: 'Device → gateway hop encryption', k3: 'ISP visibility',
+    tblTitle: 'How each app on your device gets routed',
+    modes: [
+      { id: 'direct', label: 'Direct (no proxy/VPN)', badge: 'NO RELAY', bCls: 'ls-badge-orange',
+        scope: 'Direct OS routing', hopEnc: 'None (inner TLS only)', isp: 'Sees dest IP, DNS & SNI',
+        why: 'Every application sends packets straight through your ISP with your real IP address exposed.',
+        rows: [
+          { app: 'Browser (configured app)', path: 'ISP → Destination (Real IP)', st: 'exp', tag: 'REAL IP' },
+          { app: 'CLI / Background App', path: 'ISP → Destination (Real IP)', st: 'exp', tag: 'REAL IP' },
+          { app: 'DNS Resolver (UDP/53)', path: 'ISP DNS (Plaintext)', st: 'exp', tag: 'EXPOSED' }
+        ]
+      },
+      { id: 'proxy', label: 'Proxy (HTTP / SOCKS5)', badge: 'PER-APP', bCls: 'ls-badge-cobalt',
+        scope: 'Per-app only', hopEnc: 'No built-in encryption', isp: 'Sees proxy hop + unproxied apps',
+        why: 'Only the app explicitly configured with the proxy uses the proxy IP. Background apps and local OS DNS still go straight through the ISP unless configured otherwise.',
+        rows: [
+          { app: 'Browser (configured app)', path: 'Proxy Server → Destination (Proxy IP)', st: 'skip', tag: 'PROXIED' },
+          { app: 'CLI / Background App', path: 'ISP → Destination (Real IP!)', st: 'exp', tag: 'BYPASS' },
+          { app: 'OS DNS Resolver', path: 'ISP DNS unless SOCKS5h / DoH', st: 'exp', tag: 'MAY LEAK' }
+        ]
+      },
+      { id: 'vpn', label: 'VPN (Full Tunnel L3)', badge: 'SYSTEM-WIDE', bCls: 'ls-badge-teal',
+        scope: 'OS-level (all apps)', hopEnc: 'Encrypted tunnel (L3)', isp: 'Only VPN server IP & timing',
+        why: 'A full-tunnel VPN (e.g., IPsec RFC 4301) captures traffic at the OS network interface, wrapping browsers, background apps, and DNS inside one encrypted tunnel.',
+        rows: [
+          { app: 'Browser (configured app)', path: '🔒 VPN Tunnel → VPN IP → Destination', st: 'hid', tag: 'TUNNELED' },
+          { app: 'CLI / Background App', path: '🔒 VPN Tunnel → VPN IP → Destination', st: 'hid', tag: 'TUNNELED' },
+          { app: 'DNS Resolver', path: '🔒 VPN Tunnel → VPN DNS', st: 'hid', tag: 'TUNNELED' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Direct exposes every app', desc: 'Without a relay, all browsers, background apps, and DNS queries leave directly with your real ISP IP.', mode: 'direct' },
+      { title: 'Proxy routes per-app only', desc: 'The configured browser hides behind the proxy IP, while unconfigured CLI/background apps and OS DNS can bypass it.', mode: 'proxy' },
+      { title: 'VPN tunnels the whole OS at L3', desc: 'An L3 full-tunnel VPN wraps every app and DNS query inside one encrypted tunnel to the VPN gateway.', mode: 'vpn' }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Reference specifications behind proxies and L3 VPN tunnels.',
+    evidence: [
+      { title: 'RFC 9110 · §3.7 HTTP Proxy', color: 'var(--cobalt)', text: 'Defines application-layer HTTP intermediaries chosen by clients.' },
+      { title: 'RFC 1928 · SOCKS5', color: 'var(--cobalt)', text: 'Protocol-agnostic session relay with no built-in transport encryption.' },
+      { title: 'RFC 4301 · IPsec Architecture', color: 'var(--teal)', text: 'Network-layer (L3) security architecture underpinning classic VPN tunnels.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Phạm vi định tuyến', k2: 'Mã hóa chặng thiết bị → gateway', k3: 'ISP nhìn thấy gì?',
+    tblTitle: 'Từng ứng dụng trên máy bạn đi theo đường nào?',
+    modes: [
+      { id: 'direct', label: 'Trực tiếp (không relay)', badge: 'NO RELAY', bCls: 'ls-badge-orange',
+        scope: 'Định tuyến OS trực tiếp', hopEnc: 'Không (chỉ dựa vào TLS)', isp: 'Thấy IP đích, DNS & SNI',
+        why: 'Mọi ứng dụng gửi gói tin thẳng qua ISP và lộ địa chỉ IP thật của bạn.',
+        rows: [
+          { app: 'Trình duyệt (app chính)', path: 'ISP → Đích (IP thật)', st: 'exp', tag: 'IP THẬT' },
+          { app: 'CLI / Ứng dụng nền', path: 'ISP → Đích (IP thật)', st: 'exp', tag: 'IP THẬT' },
+          { app: 'DNS Resolver (UDP/53)', path: 'DNS của ISP (chữ rõ)', st: 'exp', tag: 'LỘ RÕ' }
+        ]
+      },
+      { id: 'proxy', label: 'Proxy (HTTP / SOCKS5)', badge: 'PER-APP', bCls: 'ls-badge-cobalt',
+        scope: 'Theo từng ứng dụng', hopEnc: 'Không tự mã hóa', isp: 'Thấy chặng proxy + app không qua proxy',
+        why: 'Chỉ app được cấu hình mới đi qua IP của proxy. Các ứng dụng nền và DNS mặc định của hệ điều hành vẫn đi thẳng qua ISP nếu không cấu hình riêng.',
+        rows: [
+          { app: 'Trình duyệt (đã cấu hình)', path: 'Proxy Server → Đích (IP Proxy)', st: 'skip', tag: 'QUA PROXY' },
+          { app: 'CLI / Ứng dụng nền', path: 'ISP → Đích (vẫn lộ IP thật!)', st: 'exp', tag: 'BYPASS' },
+          { app: 'DNS của hệ điều hành', path: 'DNS ISP (nếu chưa bật SOCKS5h/DoH)', st: 'exp', tag: 'CÓ THỂ LỘ' }
+        ]
+      },
+      { id: 'vpn', label: 'VPN (Full Tunnel L3)', badge: 'SYSTEM-WIDE', bCls: 'ls-badge-teal',
+        scope: 'Toàn hệ điều hành', hopEnc: 'Đường hầm mã hóa (L3)', isp: 'Chỉ IP máy chủ VPN & nhịp gói',
+        why: 'VPN full-tunnel (ví dụ IPsec RFC 4301) bắt lưu lượng ở card mạng ảo của hệ điều hành, bọc trình duyệt, ứng dụng nền và DNS vào cùng một đường hầm mã hóa.',
+        rows: [
+          { app: 'Trình duyệt (app chính)', path: '🔒 Đường hầm VPN → IP VPN → Đích', st: 'hid', tag: 'ĐƯỜNG HẦM' },
+          { app: 'CLI / Ứng dụng nền', path: '🔒 Đường hầm VPN → IP VPN → Đích', st: 'hid', tag: 'ĐƯỜNG HẦM' },
+          { app: 'DNS Resolver', path: '🔒 Đường hầm VPN → DNS của VPN', st: 'hid', tag: 'ĐƯỜNG HẦM' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Kết nối trực tiếp lộ toàn bộ app', desc: 'Không có trung gian, trình duyệt, ứng dụng nền và DNS đều đi thẳng bằng IP thật từ ISP.', mode: 'direct' },
+      { title: 'Proxy chỉ định tuyến từng app', desc: 'Trình duyệt đã cấu hình sẽ ẩn sau IP proxy, nhưng ứng dụng nền và DNS của hệ điều hành vẫn có thể đi vòng ngoài.', mode: 'proxy' },
+      { title: 'VPN bọc toàn hệ điều hành ở L3', desc: 'VPN full-tunnel gom mọi app và truy vấn DNS vào cùng một đường hầm mã hóa tới máy chủ VPN.', mode: 'vpn' }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả chuẩn cho proxy và đường hầm VPN tầng L3.',
+    evidence: [
+      { title: 'RFC 9110 · §3.7 HTTP Proxy', color: 'var(--cobalt)', text: 'Định nghĩa trung gian HTTP lớp ứng dụng do client chọn.' },
+      { title: 'RFC 1928 · SOCKS5', color: 'var(--cobalt)', text: 'Bộ chuyển tiếp độc lập giao thức, không tự mã hóa.' },
+      { title: 'RFC 4301 · IPsec Architecture', color: 'var(--teal)', text: 'Kiến trúc bảo mật tầng mạng (L3) nền tảng cho nhiều đường hầm VPN.' }
+    ]
+  };
+
+  const state = { mode: 'proxy', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('pv-tab-explore').textContent = T.tabExplore;
+  byId('pv-tab-studio').textContent = T.tabStudio;
+  byId('pv-btn-evidence').textContent = T.btnEvidence;
+  byId('pv-prev').textContent = T.btnPrev;
+  byId('pv-k1').textContent = T.k1;
+  byId('pv-k2').textContent = T.k2;
+  byId('pv-k3').textContent = T.k3;
+  byId('pv-tbl-title').textContent = T.tblTitle;
+  byId('pv-ev-title').textContent = T.evTitle;
+  byId('pv-ev-sub').textContent = T.evSub;
+  byId('pv-ev-close').textContent = T.btnClose;
+
+  byId('pv-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('pv-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#pv-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const sb = byId('pv-scope-badge');
+    sb.textContent = m.badge; sb.className = 'ls-badge mono ' + m.bCls;
+    byId('pv-v1').textContent = m.scope;
+    byId('pv-v2').textContent = m.hopEnc;
+    byId('pv-v3').textContent = m.isp;
+
+    byId('pv-rows').innerHTML = m.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-orange');
+      return `<div class="sim-layer ${cls}"><div><div style="font-size:13px;font-weight:700;">${r.app}</div><div class="mono" style="font-size:12px;color:var(--muted);margin-top:2px;">${r.path}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('pv-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('pv-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('pv-step-title').textContent = s.title;
+    byId('pv-step-desc').textContent = s.desc;
+    byId('pv-prev').disabled = state.step === 0;
+    byId('pv-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('pv-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('pv-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('pv-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('pv-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('pv-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('pv-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('pv-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('pv-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('pv-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('pv-btn-evidence').addEventListener('click', () => byId('pv-ev-panel').classList.toggle('hidden'));
+  byId('pv-ev-close').addEventListener('click', () => byId('pv-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#pv-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Proxy (HTTP RFC 9110 / SOCKS5 RFC 1928) hoạt động theo từng ứng dụng (per-app): app nào được cấu hình mới đi qua proxy.</li><li>Bản thân giao thức Proxy không tự mã hóa toàn bộ gói tin giữa thiết bị và proxy (chỉ dựa vào TLS/HTTPS của ứng dụng bên trong).</li><li>VPN (như IPsec theo RFC 4301) tạo đường hầm mã hóa ở tầng L3 trên hệ điều hành, gom cả trình duyệt, app nền và DNS đi qua cùng một lối ra.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về Proxy vs VPN</h2>
+      <article class="ls-faq-item"><h3>Khi nào nên chọn Proxy thay vì VPN?</h3><p>Khi bạn chỉ muốn định tuyến một ứng dụng/profile trình duyệt cụ thể, cần đổi IP nhanh theo phiên, hoặc tránh overhead mã hóa toàn hệ thống cho mọi tác vụ nền.</p></article><article class="ls-faq-item"><h3>Tại sao dùng Proxy vẫn có thể bị lộ DNS?</h3><p>Nếu ứng dụng tự phân giải DNS cục bộ (OS resolver) trước khi gửi IP vào proxy thì truy vấn DNS vẫn đi ra ngoài qua ISP. Cần bật Remote DNS (ví dụ SOCKS5h) hoặc DoH/DoT.</p></article><article class="ls-faq-item"><h3>VPN có thay thế hoàn toàn HTTPS không?</h3><p>Không. VPN chỉ mã hóa đoạn đường từ thiết bị của bạn tới máy chủ VPN. Từ máy chủ VPN tới website đích, dữ liệu vẫn cần HTTPS/TLS để bảo mật đầu-cuối.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-3.7" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — HTTP Semantics — §3.7 Intermediaries</li><li><a href="https://datatracker.ietf.org/doc/html/rfc1928" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 1928</strong></a> — SOCKS Protocol Version 5</li><li><a href="https://datatracker.ietf.org/doc/html/rfc4301" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 4301</strong></a> — Security Architecture for the Internet Protocol (IPsec)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: Hành vi định tuyến minh họa cho cấu hình chuẩn (full-tunnel VPN vs per-app proxy). Split-tunnel VPN hoặc VPN cấp trình duyệt có thể chỉ bọc một phần lưu lượng.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Bài liên quan cùng chủ đề</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan Forward Proxy và Reverse Proxy theo RFC 9110: đứng về phía ai, ẩn IP của bên nào, xử lý TLS, cân bằng tải và header Forwarded ra sao.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
