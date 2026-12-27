@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>So sánh HTTP Proxy (CONNECT) vs SOCKS5 (RFC 1928) — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/http-vs-socks5-proxy/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/http-vs-socks5-proxy/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/http-vs-socks5-proxy/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="So sánh HTTP Proxy (CONNECT) vs SOCKS5 (RFC 1928) — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/http-vs-socks5-proxy/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/http-vs-socks5-proxy.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?","description":"Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào.","inLanguage":"vi","dateModified":"2026-12-27","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/http-vs-socks5-proxy/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"SOCKS5 có mã hóa lưu lượng không?","acceptedAnswer":{"@type":"Answer","text":"Không. Bản thân SOCKS5 (RFC 1928) chỉ định tuyến/chuyển tiếp gói tin (có hỗ trợ xác thực user/pass). Tính bảo mật phụ thuộc vào lớp mã hóa của ứng dụng bên trong như TLS/HTTPS hoặc SSH."}},{"@type":"Question","name":"Tại sao HTTP Proxy thông thường không chạy được UDP?","acceptedAnswer":{"@type":"Answer","text":"Vì HTTP Proxy cổ điển được thiết kế xoay quanh yêu cầu–phản hồi HTTP trên TCP. Trong khi đó SOCKS5 định nghĩa sẵn lệnh UDP ASSOCIATE để chuyển tiếp datagram UDP."}},{"@type":"Question","name":"Khi nào nên chọn HTTP Proxy thay vì SOCKS5?","acceptedAnswer":{"@type":"Answer","text":"Khi bạn chỉ xử lý lưu lượng HTTP/HTTPS và cần proxy hiểu ngữ cảnh web như caching, kiểm soát header, định tuyến theo đường dẫn hoặc tích hợp sẵn với hầu hết công cụ web."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 phút tương tác</span></div>
+      <h1>HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?</h1>
+      <p class="ls-lead">HTTP Proxy hoạt động ở lớp ứng dụng (hiểu cú pháp HTTP), trong khi SOCKS5 (RFC 1928) hoạt động thấp hơn ở lớp phiên/giao vận — chuyển tiếp nguyên bản TCP và hỗ trợ cả UDP. Thử đổi loại proxy và lưu lượng bên dưới để thấy rõ khác biệt.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="sk-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="sk-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="sk-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="sk-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="sk-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="sk-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="sk-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="sk-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="sk-prev" class="sim-btn-ghost"></button>
+        <button id="sk-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="sk-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Mode + Traffic selectors -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="sk-mode-group"></div>
+      <span id="sk-result-badge" class="ls-badge mono"></span>
+    </div>
+    <div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="sk-traffic-lbl"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="sk-traffic-group"></div>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="sk-k1"></div><div class="sim-readout-v mono" id="sk-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="sk-k2"></div><div class="sim-readout-v" id="sk-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="sk-k3"></div><div class="sim-readout-v" id="sk-v3"></div></div>
+    </div>
+  </section>
+
+  <!-- Protocol behavior rows -->
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="sk-wire-title"></strong>
+    <div id="sk-layers" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="sk-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="sk-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="sk-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="sk-ev-sub"></div>
+      </div>
+      <button id="sk-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="sk-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    trafficLbl: 'Test traffic type:',
+    k1: 'Operating layer', k2: 'Reads HTTP headers?', k3: 'Built-in encryption?',
+    wireTitle: 'Proxy handshake & relay behavior',
+    okBadge: 'SUPPORTED', failBadge: 'UNSUPPORTED',
+    modes: [
+      { id: 'http', label: 'HTTP Proxy', layer: 'L7 · Application', readsHdr: 'Yes (can cache/filter)', enc: 'No (inner TLS only)' },
+      { id: 'connect', label: 'HTTP CONNECT Tunnel', layer: 'L7 setup → L4 relay', readsHdr: 'Host:port only', enc: 'No (TLS inside tunnel)' },
+      { id: 'socks5', label: 'SOCKS5 (RFC 1928)', layer: 'L5 · Session relay', readsHdr: 'No (protocol-agnostic)', enc: 'No (auth only)' }
+    ],
+    traffic: [
+      { id: 'web', label: 'HTTP / HTTPS Web' },
+      { id: 'tcp', label: 'SSH / Arbitrary TCP' },
+      { id: 'udp', label: 'UDP / Voice / DNS' }
+    ],
+    steps: [
+      { title: 'HTTP Proxy reads web semantics', desc: 'For plain HTTP, the proxy understands URLs and headers — great for caching, logging, and web policies.', mode: 'http', traffic: 'web' },
+      { title: 'HTTPS uses CONNECT tunneling', desc: 'Under RFC 9110 §9.3.6, the client asks for CONNECT host:443, turning the proxy into a blind TCP relay for TLS.', mode: 'connect', traffic: 'web' },
+      { title: 'SOCKS5 relays any TCP & UDP', desc: 'RFC 1928 ignores HTTP semantics and supports UDP ASSOCIATE, making it ideal for SSH, databases, gaming, and voice.', mode: 'socks5', traffic: 'udp' }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Protocol definitions from IETF RFCs.',
+    evidence: [
+      { title: 'RFC 9110 · §9.3.6 CONNECT', color: 'var(--cobalt)', text: 'Defines the HTTP CONNECT method used to establish a blind TCP tunnel through an HTTP proxy.' },
+      { title: 'RFC 1928 · SOCKS5', color: 'var(--teal)', text: 'Specifies SOCKS Version 5 including TCP CONNECT, BIND, and UDP ASSOCIATE commands with authentication methods.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    trafficLbl: 'Loại lưu lượng thử nghiệm:',
+    k1: 'Lớp hoạt động', k2: 'Đọc được header HTTP?', k3: 'Có tự mã hóa không?',
+    wireTitle: 'Cơ chế bắt tay & chuyển tiếp của proxy',
+    okBadge: 'HỖ TRỢ', failBadge: 'KHÔNG HỖ TRỢ',
+    modes: [
+      { id: 'http', label: 'HTTP Proxy', layer: 'L7 · Ứng dụng', readsHdr: 'Có (cache/lọc URL)', enc: 'Không (chỉ dựa vào TLS)' },
+      { id: 'connect', label: 'HTTP CONNECT Tunnel', layer: 'L7 mở → L4 truyền', readsHdr: 'Chỉ thấy host:port', enc: 'Không (TLS nằm bên trong)' },
+      { id: 'socks5', label: 'SOCKS5 (RFC 1928)', layer: 'L5 · Phiên / chuyển tiếp', readsHdr: 'Không (độc lập giao thức)', enc: 'Không (chỉ xác thực)' }
+    ],
+    traffic: [
+      { id: 'web', label: 'Web HTTP / HTTPS' },
+      { id: 'tcp', label: 'SSH / TCP bất kỳ' },
+      { id: 'udp', label: 'UDP / Voice / DNS' }
+    ],
+    steps: [
+      { title: 'HTTP Proxy hiểu ngữ nghĩa web', desc: 'Với HTTP thường, proxy đọc được URL và header — phù hợp để cache, lọc nội dung và áp dụng chính sách web.', mode: 'http', traffic: 'web' },
+      { title: 'HTTPS đi qua lệnh CONNECT', desc: 'Theo RFC 9110 §9.3.6, client gửi CONNECT host:443 để biến HTTP Proxy thành đường ống TCP mù cho phiên TLS.', mode: 'connect', traffic: 'web' },
+      { title: 'SOCKS5 hỗ trợ cả TCP lẫn UDP', desc: 'RFC 1928 không phụ thuộc HTTP và định nghĩa sẵn UDP ASSOCIATE — hợp cho SSH, DB, game và voice.', mode: 'socks5', traffic: 'udp' }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả giao thức từ IETF RFC.',
+    evidence: [
+      { title: 'RFC 9110 · §9.3.6 CONNECT', color: 'var(--cobalt)', text: 'Định nghĩa lệnh HTTP CONNECT để mở đường hầm TCP mù qua HTTP proxy.' },
+      { title: 'RFC 1928 · SOCKS5', color: 'var(--teal)', text: 'Đặc tả SOCKS phiên bản 5 gồm các lệnh CONNECT (TCP), BIND và UDP ASSOCIATE cùng cơ chế xác thực.' }
+    ]
+  };
+
+  function evaluate(mode, traffic) {
+    if (mode === 'http') {
+      if (traffic === 'web') return { ok: true, layers: [
+        { code: 'Request', val: 'GET http://example.com/page HTTP/1.1', st: 'exp' },
+        { code: 'Proxy Action', val: LOCALE === 'en' ? 'Parses HTTP headers, applies cache/filter' : 'Đọc header HTTP, áp dụng cache/lọc URL', st: 'ok' }
+      ], why: LOCALE === 'en' ? 'Plain HTTP Proxy understands web semantics directly, enabling caching and URL-level policy rules.' : 'HTTP Proxy hiểu trực tiếp cú pháp web nên có thể cache, ghi log URL hoặc lọc header.' };
+      return { ok: false, layers: [
+        { code: 'Request', val: traffic === 'udp' ? 'UDP datagram' : 'Raw TCP stream (non-HTTP)', st: 'bad' },
+        { code: 'Proxy Action', val: LOCALE === 'en' ? 'Rejected — expects HTTP request syntax' : 'Từ chối — chỉ hiểu cú pháp HTTP', st: 'bad' }
+      ], why: LOCALE === 'en' ? 'A standard HTTP Proxy cannot parse non-HTTP TCP or UDP packets directly.' : 'HTTP Proxy thông thường không xử lý trực tiếp lưu lượng TCP không phải HTTP hoặc UDP.' };
+    }
+    if (mode === 'connect') {
+      if (traffic === 'udp') return { ok: false, layers: [
+        { code: 'Tunnel Setup', val: 'CONNECT host:port HTTP/1.1 (TCP only)', st: 'bad' },
+        { code: 'Proxy Action', val: LOCALE === 'en' ? 'UDP not supported by classic HTTP CONNECT' : 'HTTP CONNECT cổ điển không hỗ trợ UDP', st: 'bad' }
+      ], why: LOCALE === 'en' ? 'RFC 9110 §9.3.6 CONNECT creates a TCP byte stream tunnel; UDP requires SOCKS5 or newer MASQUE extensions.' : 'Lệnh CONNECT (RFC 9110 §9.3.6) chỉ tạo đường hầm TCP; để chạy UDP cần SOCKS5.' };
+      return { ok: true, layers: [
+        { code: 'Tunnel Setup', val: traffic === 'web' ? 'CONNECT example.com:443 HTTP/1.1 → 200 OK' : 'CONNECT git.example:22 HTTP/1.1 → 200 OK', st: 'exp' },
+        { code: 'Relay', val: LOCALE === 'en' ? 'Blind TCP byte tunnel (proxy does not decrypt)' : 'Chuyển tiếp TCP mù (proxy không giải mã)', st: 'ok' }
+      ], why: LOCALE === 'en' ? 'After HTTP 200 Connection Established, the proxy simply relays raw TCP bytes — supporting HTTPS and often arbitrary TCP (if policy allows).' : 'Sau phản hồi 200, proxy chỉ chuyển tiếp byte TCP thô — chạy tốt HTTPS và có thể chạy SSH/TCP nếu policy cho phép.' };
+    }
+    // socks5
+    return { ok: true, layers: [
+      { code: 'RFC 1928 Auth', val: 'VER=05 · NMETHODS=1 (no-auth / user-pass)', st: 'exp' },
+      { code: 'Command', val: traffic === 'udp' ? 'CMD=0x03 (UDP ASSOCIATE)' : (traffic === 'tcp' ? 'CMD=0x01 (CONNECT ssh-host:22)' : 'CMD=0x01 (CONNECT example.com:443)'), st: 'ok' }
+    ], why: LOCALE === 'en' ? 'SOCKS5 is protocol-agnostic: it relays any TCP stream and supports UDP ASSOCIATE (when enabled by the proxy server).' : 'SOCKS5 độc lập với giao thức ứng dụng: chuyển tiếp mọi luồng TCP và hỗ trợ UDP ASSOCIATE (nếu server proxy bật).' };
+  }
+
+  const state = { mode: 'socks5', traffic: 'udp', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('sk-tab-explore').textContent = T.tabExplore;
+  byId('sk-tab-studio').textContent = T.tabStudio;
+  byId('sk-btn-evidence').textContent = T.btnEvidence;
+  byId('sk-prev').textContent = T.btnPrev;
+  byId('sk-traffic-lbl').textContent = T.trafficLbl;
+  byId('sk-k1').textContent = T.k1;
+  byId('sk-k2').textContent = T.k2;
+  byId('sk-k3').textContent = T.k3;
+  byId('sk-wire-title').textContent = T.wireTitle;
+  byId('sk-ev-title').textContent = T.evTitle;
+  byId('sk-ev-sub').textContent = T.evSub;
+  byId('sk-ev-close').textContent = T.btnClose;
+
+  byId('sk-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('sk-traffic-group').innerHTML = T.traffic.map(t =>
+    `<button data-traffic="${t.id}" class="sim-choice accent-orange" aria-pressed="false">${t.label}</button>`
+  ).join('');
+  byId('sk-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const ev = evaluate(state.mode, state.traffic);
+    document.querySelectorAll('#sk-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    document.querySelectorAll('#sk-traffic-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.traffic === state.traffic)));
+
+    byId('sk-v1').textContent = m.layer;
+    byId('sk-v2').textContent = m.readsHdr;
+    byId('sk-v3').textContent = m.enc;
+    const rb = byId('sk-result-badge');
+    rb.textContent = ev.ok ? T.okBadge : T.failBadge;
+    rb.className = 'ls-badge mono ' + (ev.ok ? 'ls-badge-teal' : 'ls-badge-ember');
+
+    byId('sk-layers').innerHTML = ev.layers.map(l => {
+      const cls = l.st === 'ok' ? 'sim-layer-hid' : (l.st === 'bad' ? 'sim-layer-exp' : 'sim-layer-skip');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${l.code}</div><div class="mono" style="font-size:13px;margin-top:2px;">${l.val}</div></div></div>`;
+    }).join('');
+    byId('sk-explain').textContent = ev.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('sk-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('sk-step-title').textContent = s.title;
+    byId('sk-step-desc').textContent = s.desc;
+    byId('sk-prev').disabled = state.step === 0;
+    byId('sk-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('sk-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('sk-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.traffic = T.steps[state.step].traffic;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('sk-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('sk-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('sk-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('sk-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('sk-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('sk-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('sk-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('sk-btn-evidence').addEventListener('click', () => byId('sk-ev-panel').classList.toggle('hidden'));
+  byId('sk-ev-close').addEventListener('click', () => byId('sk-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#sk-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+  document.querySelectorAll('#sk-traffic-group button').forEach(b => b.addEventListener('click', () => { state.traffic = b.dataset.traffic; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>HTTP Proxy (RFC 9110) hiểu header HTTP nên có thể cache, lọc URL hoặc sửa header — phù hợp nhất cho lưu lượng web.</li><li>Với HTTPS, HTTP Proxy dùng lệnh CONNECT (RFC 9110 §9.3.6) để mở đường hầm TCP mù mà không giải mã TLS bên trong.</li><li>SOCKS5 (RFC 1928) độc lập giao thức: chuyển tiếp mọi luồng TCP (SSH, DB, game) và hỗ trợ cả UDP ASSOCIATE.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về HTTP Proxy vs SOCKS5</h2>
+      <article class="ls-faq-item"><h3>SOCKS5 có mã hóa lưu lượng không?</h3><p>Không. Bản thân SOCKS5 (RFC 1928) chỉ định tuyến/chuyển tiếp gói tin (có hỗ trợ xác thực user/pass). Tính bảo mật phụ thuộc vào lớp mã hóa của ứng dụng bên trong như TLS/HTTPS hoặc SSH.</p></article><article class="ls-faq-item"><h3>Tại sao HTTP Proxy thông thường không chạy được UDP?</h3><p>Vì HTTP Proxy cổ điển được thiết kế xoay quanh yêu cầu–phản hồi HTTP trên TCP. Trong khi đó SOCKS5 định nghĩa sẵn lệnh UDP ASSOCIATE để chuyển tiếp datagram UDP.</p></article><article class="ls-faq-item"><h3>Khi nào nên chọn HTTP Proxy thay vì SOCKS5?</h3><p>Khi bạn chỉ xử lý lưu lượng HTTP/HTTPS và cần proxy hiểu ngữ cảnh web như caching, kiểm soát header, định tuyến theo đường dẫn hoặc tích hợp sẵn với hầu hết công cụ web.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.6" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — HTTP Semantics — §9.3.6 CONNECT &amp; §3.7 Intermediaries</li><li><a href="https://datatracker.ietf.org/doc/html/rfc1928" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 1928</strong></a> — SOCKS Protocol Version 5</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: So sánh tập trung vào hành vi giao thức chuẩn theo RFC 9110 §9.3.6 (HTTP CONNECT) và RFC 1928 (SOCKS5). Hỗ trợ UDP thực tế còn tùy thuộc nhà cung cấp proxy có mở UDP ASSOCIATE hay không.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Bài liên quan cùng chủ đề</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan Forward Proxy và Reverse Proxy theo RFC 9110: đứng về phía ai, ẩn IP của bên nào, xử lý TLS, cân bằng tải và header Forwarded ra sao.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
