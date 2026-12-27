@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giải thích DPI nhà mạng ISP (tương tác) — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/isp-dpi/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/isp-dpi/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/isp-dpi/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="Giải thích DPI nhà mạng ISP (tương tác) — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/isp-dpi/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/isp-dpi.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"DPI nhà mạng ISP hoạt động như thế nào?","description":"Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.","inLanguage":"vi","dateModified":"2026-12-27","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/isp-dpi/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Dùng HTTPS có tránh được DPI của nhà mạng không?","acceptedAnswer":{"@type":"Answer","text":"HTTPS bảo vệ nội dung trang web và URL chi tiết, nhưng nếu chưa bật ECH thì trường SNI trong gói TLS ClientHello vẫn ở dạng chữ rõ, đủ để DPI nhận biết tên miền bạn kết nối tới."}},{"@type":"Question","name":"Bật DNS over HTTPS (DoH) đã ẩn hoàn toàn tên miền chưa?","acceptedAnswer":{"@type":"Answer","text":"Chưa. DoH (RFC 8484) chỉ mã hóa bước phân giải DNS; kết nối TLS ngay sau đó vẫn có thể gửi SNI plaintext trừ khi trình duyệt và máy chủ cùng hỗ trợ ECH."}},{"@type":"Question","name":"VPN có khiến ISP không biết gì cả không?","acceptedAnswer":{"@type":"Answer","text":"ISP không đọc được IP đích thực, DNS, SNI hay nội dung bên trong đường hầm VPN, nhưng vẫn thấy bạn đang kết nối tới IP của máy chủ VPN và có thể nhận diện chữ ký giao thức VPN."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/isp-dpi/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 5 phút tương tác</span></div>
+      <h1>DPI nhà mạng ISP hoạt động như thế nào?</h1>
+      <p class="ls-lead">Deep Packet Inspection (DPI) là kỹ thuật nhà mạng ISP kiểm tra sâu vào lớp ứng dụng (L7) thay vì chỉ đọc IP và Port (L3–L4). Thử bấm đổi giao thức và chính sách ngay bên dưới để thấy rõ dữ liệu nào bị lộ và dữ liệu nào đã được mã hóa.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="dpi-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button id="btn-evidence" class="sim-btn-ghost"></button>
+      <button id="btn-send" class="sim-btn-accent"></button>
+    </div>
+  </div>
+
+  <section id="studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="studio-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="studio-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="studio-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button id="studio-prev" class="sim-btn-ghost"></button>
+        <button id="studio-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="studio-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack">
+    <div class="sim-toolbar">
+      <div style="font-size:12px;color:var(--muted);">
+        <strong id="stage-heading" style="color:var(--text);"></strong> · <span id="stage-sub"></span>
+      </div>
+      <span id="verdict-badge" class="ls-badge mono"></span>
+    </div>
+
+    <div class="sim-svg-wrap">
+      <svg id="dpi-svg" viewBox="0 0 860 246" class="sim-svg" role="img" aria-label="ISP Deep Packet Inspection flow diagram">
+        <defs>
+          <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9b9991"></path></marker>
+          <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0d9488"></path></marker>
+          <marker id="arrow-ember" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#ef4444"></path></marker>
+          <marker id="arrow-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d69624"></path></marker>
+        </defs>
+
+        <rect x="24" y="102" width="812" height="16" rx="8" fill="#d6d4cc" fill-opacity="0.28" stroke="#9b9991" stroke-opacity="0.35" stroke-width="1"></rect>
+        <path id="pipe-in" d="M 155 110 L 348 110" fill="none" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#arrow-muted)"></path>
+        <path id="pipe-out" d="M 512 110 L 702 110" fill="none" stroke="#0d9488" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#arrow-teal)"></path>
+        <path id="pipe-drop" d="M 430 156 L 430 202" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="5 5" opacity="0.2" marker-end="url(#arrow-ember)"></path>
+
+        <!-- Moving packet token placed BEHIND nodes so it never covers middlebox labels -->
+        <g id="packet-token" transform="translate(170, 92)">
+          <rect id="packet-bg" width="52" height="36" rx="8" fill="#2563eb" stroke="var(--bg)" stroke-width="2"></rect>
+          <text id="packet-text" x="26" y="22" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700" class="mono">PKT</text>
+        </g>
+
+        <g transform="translate(30, 56)">
+          <rect width="124" height="108" rx="14" fill="var(--bg)" stroke="#9b9991" stroke-width="1.5"></rect>
+          <rect x="14" y="14" width="96" height="44" rx="6" fill="#4b4e54"></rect>
+          <rect x="20" y="20" width="84" height="32" rx="3" fill="#2563eb" fill-opacity="0.22"></rect>
+          <text x="62" y="40" text-anchor="middle" fill="#f1f0ea" font-size="12" font-weight="700" class="mono">CLIENT</text>
+          <text id="lbl-client-name" x="62" y="76" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600"></text>
+          <text id="client-proto-label" x="62" y="94" text-anchor="middle" fill="var(--muted)" font-size="12" class="mono"></text>
+        </g>
+
+        <g transform="translate(350, 38)">
+          <rect id="dpi-pulse" x="-4" y="-4" width="168" height="138" rx="20" fill="none" stroke="#e05a1e" stroke-width="1.5" opacity="0"></rect>
+          <rect id="dpi-frame" width="160" height="130" rx="16" fill="var(--bg)" stroke="#e05a1e" stroke-width="2"></rect>
+          <text x="80" y="24" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="600" class="mono">ISP MIDDLEBOX</text>
+          <rect x="16" y="34" width="128" height="50" rx="8" fill="#4b4e54" fill-opacity="0.12" stroke="#9b9991" stroke-opacity="0.5"></rect>
+          <text id="dpi-layer-text" x="80" y="55" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700" class="mono">L3 · L4 · L7</text>
+          <text id="dpi-seen-text" x="80" y="74" text-anchor="middle" fill="#e05a1e" font-size="12" font-weight="600" class="mono"></text>
+          <text id="dpi-policy-label" x="80" y="106" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600"></text>
+          <text id="dpi-speed-label" x="80" y="122" text-anchor="middle" fill="var(--muted)" font-size="12"></text>
+        </g>
+
+        <g id="node-drop" transform="translate(362, 202)" opacity="0.24">
+          <rect width="136" height="34" rx="17" fill="#ef4444" fill-opacity="0.14" stroke="#ef4444" stroke-width="1.5"></rect>
+          <text x="68" y="21" text-anchor="middle" fill="#ef4444" font-size="12" font-weight="700" class="mono">TCP RST / DROP</text>
+        </g>
+
+        <g transform="translate(706, 56)">
+          <rect width="124" height="108" rx="14" fill="var(--bg)" stroke="#9b9991" stroke-width="1.5"></rect>
+          <rect x="20" y="14" width="84" height="44" rx="6" fill="#4b4e54"></rect>
+          <line x1="30" y1="28" x2="94" y2="28" stroke="#0d9488" stroke-width="3" stroke-linecap="round"></line>
+          <line x1="30" y1="40" x2="78" y2="40" stroke="#9b9991" stroke-width="3" stroke-linecap="round"></line>
+          <text id="lbl-server-name" x="62" y="76" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600"></text>
+          <text id="server-domain-label" x="62" y="94" text-anchor="middle" fill="var(--muted)" font-size="12" class="mono"></text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="ls-grid-3" style="padding-top:10px;border-top:1px solid var(--border);">
+      <div class="sim-readout"><div class="sim-readout-k" id="ro-k1"></div><div class="sim-readout-v" id="ro-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="ro-k2"></div><div class="sim-readout-v" style="color:var(--teal);" id="ro-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="ro-k3"></div><div class="sim-readout-v mono" id="ro-v3"></div></div>
+    </div>
+  </section>
+
+  <div class="sim-row">
+    <section class="ls-card sim-stack" style="gap:14px;">
+      <strong style="font-size:14px;" id="ctrl-heading"></strong>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="ctrl-l1"></div>
+        <div class="sim-choice-grid" id="proto-group"></div>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="ctrl-l2"></div>
+        <div class="sim-choice-grid" id="policy-group"></div>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="ctrl-l3"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;" id="target-group"></div>
+      </div>
+    </section>
+
+    <section class="ls-card sim-stack" style="gap:12px;">
+      <div class="sim-toolbar">
+        <strong style="font-size:14px;" id="dissect-heading"></strong>
+        <div style="display:flex;gap:10px;font-size:12px;color:var(--muted);">
+          <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:var(--orange);display:inline-block;"></span><span id="leg-exp"></span></span>
+          <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:var(--teal);display:inline-block;"></span><span id="leg-hid"></span></span>
+        </div>
+      </div>
+      <div id="packet-layers" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div id="explanation-box" class="sim-explain"></div>
+    </section>
+  </div>
+
+  <section id="evidence-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="ev-sub"></div>
+      </div>
+      <button id="btn-close-evidence" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Explore', tabStudio: 'Guided (5 steps)', btnEvidence: 'RFC Evidence', btnSend: 'Send Packet',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Explore', btnClose: 'Close',
+    stageHeading: 'Packet path', stageSub: 'Switch protocols or policies to inspect what the ISP can read',
+    clientName: 'Your Device', serverName: 'Destination',
+    roK1: 'What can the ISP see?', roK2: 'What stays hidden?', roK3: 'Action & simulated latency',
+    ctrlHeading: 'Simulation controls', ctrlL1: '1. Protocol / encryption layer', ctrlL2: '2. ISP middlebox policy', ctrlL3: '3. Test destination',
+    dissectHeading: 'Packet layer dissection', legExp: 'Visible to ISP', legHid: 'Encrypted',
+    badgeExp: 'VISIBLE', badgeHid: 'HIDDEN', badgeSkip: 'SKIPPED',
+    whyLabel: 'Why?', noneHidden: 'Almost nothing',
+    evTitle: 'Evidence & Primary Standards', evSub: 'Conceptual simulation (illustrative). Real ISP policies vary by operator.',
+    protos: [
+      { id: 'http', name: 'Plain HTTP', sub: 'Port 80 · Cleartext', label: 'HTTP · 80', port: '80', eDns: false, eSni: false, eBody: false, tunnel: false },
+      { id: 'tls13', name: 'HTTPS (TLS 1.3)', sub: 'Port 443 · Plain SNI', label: 'HTTPS · 443', port: '443', eDns: false, eSni: false, eBody: true, tunnel: false },
+      { id: 'doh', name: 'HTTPS + DoH', sub: 'Hidden DNS · Plain SNI', label: 'DoH + TLS', port: '443', eDns: true, eSni: false, eBody: true, tunnel: false },
+      { id: 'ech', name: 'TLS + ECH', sub: 'Encrypted Inner SNI', label: 'TLS + ECH', port: '443', eDns: true, eSni: true, eBody: true, tunnel: false },
+      { id: 'vpn', name: 'VPN Tunnel (full encryption)', sub: 'Destination: VPN server', label: 'VPN Tunnel', port: '51820/443', eDns: true, eSni: true, eBody: true, tunnel: true, span: true }
+    ],
+    policies: [
+      { id: 'l34', name: 'L3–L4 only', sub: 'No DPI', inspectL7: false },
+      { id: 'block', name: 'DPI domain block', sub: 'Host / SNI filter', inspectL7: true },
+      { id: 'throttle', name: 'DPI throttling', sub: 'Video / P2P QoS', inspectL7: true },
+      { id: 'sig', name: 'Signature match', sub: 'Protocol labeling', inspectL7: true }
+    ],
+    targets: [
+      { id: 'news', label: 'news.example (Normal)', domain: 'news.example', ip: '93.184.216.34', url: '/articles/today', blocked: false, video: false },
+      { id: 'blocked', label: 'blocked.test (Blocked)', domain: 'blocked.test', ip: '198.51.100.77', url: '/post/restricted', blocked: true, video: false },
+      { id: 'video', label: 'stream.example (Video)', domain: 'stream.example', ip: '203.0.113.42', url: '/video/4k.m3u8', blocked: false, video: true }
+    ],
+    steps: [
+      { title: 'Every packet crosses the ISP', desc: 'Traffic from your device passes through ISP routers and middleboxes before reaching the public Internet — making it a natural observation point for DPI.', apply: { proto: 'http', policy: 'l34', target: 'news' } },
+      { title: 'L3–L4 filtering vs L7 DPI', desc: 'Basic filters read only IP and port headers (L3–L4). DPI opens application payloads (L7) such as HTTP Host headers and URLs — completely exposed in plain HTTP.', apply: { proto: 'http', policy: 'block', target: 'blocked' } },
+      { title: 'Does TLS 1.3 hide everything?', desc: 'Not completely. RFC 8446 encrypts content after ServerHello, but the initial ClientHello still carries plaintext SNI (RFC 6066) — enough for DPI to inject a TCP RST.', apply: { proto: 'tls13', policy: 'block', target: 'blocked' } },
+      { title: 'Throttling beyond blocking', desc: 'DPI also classifies video, P2P, or gaming flows to shape bandwidth (QoS throttling). Watch the outgoing path turn amber and slow down.', apply: { proto: 'tls13', policy: 'throttle', target: 'video' } },
+      { title: 'DoH, ECH, and VPN narrow visibility', desc: 'DoH (RFC 8484) hides DNS, ECH encrypts the Inner SNI with HPKE, and a VPN encapsulates IP, DNS, SNI, and payload inside one encrypted tunnel.', apply: { proto: 'ech', policy: 'block', target: 'blocked' } }
+    ],
+    evidence: [
+      { title: 'RFC 6066 · §3 (TLS SNI)', color: 'var(--cobalt)', text: 'Defines the server_name (SNI) extension sent inside ClientHello in plaintext UTF-8/ASCII so servers can choose the right virtual host certificate.' },
+      { title: 'RFC 8446 · TLS 1.3', color: 'var(--cobalt)', text: 'Encrypts handshake messages after ServerHello (including certificates and application data), while the initial ClientHello remains plaintext.' },
+      { title: 'RFC 8484 · DNS over HTTPS', color: 'var(--teal)', text: 'Encapsulates DNS queries and responses inside HTTPS (port 443), preventing ISPs from inspecting plain UDP/TCP port 53 lookups.' },
+      { title: 'IETF ECH (draft-ietf-tls-esni)', color: 'var(--teal)', text: 'Splits ClientHello into a public Outer ClientHello (shared CDN name) and an HPKE-encrypted Inner ClientHello containing the real SNI.' }
+    ]
+  } : {
+    tabExplore: 'Khám phá', tabStudio: 'Hướng dẫn (5 bước)', btnEvidence: 'Bằng chứng RFC', btnSend: 'Gửi lại gói tin',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về Khám phá', btnClose: 'Đóng',
+    stageHeading: 'Đường đi gói tin', stageSub: 'Đổi giao thức hoặc chính sách để thấy ISP đọc được gì',
+    clientName: 'Thiết bị bạn', serverName: 'Máy chủ đích',
+    roK1: 'ISP đọc được gì?', roK2: 'ISP KHÔNG đọc được gì?', roK3: 'Hành động & độ trễ mô phỏng',
+    ctrlHeading: 'Bảng điều khiển mô phỏng', ctrlL1: '1. Giao thức / lớp bảo vệ', ctrlL2: '2. Chính sách thiết bị ISP', ctrlL3: '3. Đích truy cập thử nghiệm',
+    dissectHeading: 'Mổ xẻ gói tin đi qua ISP', legExp: 'ISP thấy rõ', legHid: 'Đã mã hóa',
+    badgeExp: 'ISP THẤY', badgeHid: 'ĐÃ ẨN', badgeSkip: 'BỎ QUA',
+    whyLabel: 'Tại sao?', noneHidden: 'Hầu như không có',
+    evTitle: 'Bằng chứng & Tiêu chuẩn gốc', evSub: 'Mô phỏng minh họa khái niệm (illustrative). Chính sách thực tế tùy từng nhà mạng.',
+    protos: [
+      { id: 'http', name: 'HTTP thường', sub: 'Port 80 · Chữ rõ', label: 'HTTP · 80', port: '80', eDns: false, eSni: false, eBody: false, tunnel: false },
+      { id: 'tls13', name: 'HTTPS (TLS 1.3)', sub: 'Port 443 · Lộ SNI', label: 'HTTPS · 443', port: '443', eDns: false, eSni: false, eBody: true, tunnel: false },
+      { id: 'doh', name: 'HTTPS + DoH', sub: 'Ẩn DNS · Còn SNI', label: 'DoH + TLS', port: '443', eDns: true, eSni: false, eBody: true, tunnel: false },
+      { id: 'ech', name: 'TLS + ECH', sub: 'Mã hóa Inner SNI', label: 'TLS + ECH', port: '443', eDns: true, eSni: true, eBody: true, tunnel: false },
+      { id: 'vpn', name: 'Đường hầm VPN (mã hóa toàn bộ)', sub: 'IP đích: VPN server', label: 'VPN Tunnel', port: '51820/443', eDns: true, eSni: true, eBody: true, tunnel: true, span: true }
+    ],
+    policies: [
+      { id: 'l34', name: 'Chỉ L3–L4', sub: 'Không dùng DPI', inspectL7: false },
+      { id: 'block', name: 'DPI chặn tên miền', sub: 'Lọc Host / SNI', inspectL7: true },
+      { id: 'throttle', name: 'DPI bóp băng thông', sub: 'Nhận diện Video/P2P', inspectL7: true },
+      { id: 'sig', name: 'Phân tích chữ ký', sub: 'Nhận diện giao thức', inspectL7: true }
+    ],
+    targets: [
+      { id: 'news', label: 'news.example (Bình thường)', domain: 'news.example', ip: '93.184.216.34', url: '/tin-tuc/hom-nay', blocked: false, video: false },
+      { id: 'blocked', label: 'blocked.test (Bị chặn)', domain: 'blocked.test', ip: '198.51.100.77', url: '/bai-viet/bi-chan', blocked: true, video: false },
+      { id: 'video', label: 'stream.example (Video)', domain: 'stream.example', ip: '203.0.113.42', url: '/video/4k.m3u8', blocked: false, video: true }
+    ],
+    steps: [
+      { title: 'Gói tin luôn đi qua thiết bị ISP', desc: 'Lưu lượng từ thiết bị bạn phải đi qua hạ tầng mạng (router, middlebox) của ISP trước khi ra Internet — đây là điểm quan sát tự nhiên để gắn DPI.', apply: { proto: 'http', policy: 'l34', target: 'news' } },
+      { title: 'Lọc thường (L3–L4) khác gì DPI (L7)?', desc: 'Bộ lọc cơ bản chỉ đọc IP và Port (L3–L4). DPI mở sâu vào lớp ứng dụng (L7) như HTTP Host header hay URL — với HTTP thường, mọi thứ đều lộ rõ.', apply: { proto: 'http', policy: 'block', target: 'blocked' } },
+      { title: 'HTTPS (TLS 1.3) có che kín hoàn toàn không?', desc: 'Không hẳn! RFC 8446 mã hóa nội dung sau ServerHello, nhưng gói ClientHello ban đầu vẫn mang SNI (RFC 6066) dạng chữ rõ — đủ để DPI bơm TCP RST chặn kết nối.', apply: { proto: 'tls13', policy: 'block', target: 'blocked' } },
+      { title: 'Bóp băng thông ngoài việc chặn', desc: 'DPI còn phân loại video, P2P, game để giảm tốc độ (QoS throttling). Nhìn nhánh đầu ra chuyển vàng và chạy chậm lại.', apply: { proto: 'tls13', policy: 'throttle', target: 'video' } },
+      { title: 'DoH, ECH và VPN thu hẹp tầm nhìn', desc: 'DoH (RFC 8484) che DNS, ECH mã hóa Inner SNI bằng HPKE, còn VPN bọc cả IP đích, DNS, SNI và nội dung vào một đường hầm mã hóa.', apply: { proto: 'ech', policy: 'block', target: 'blocked' } }
+    ],
+    evidence: [
+      { title: 'RFC 6066 · §3 (TLS SNI)', color: 'var(--cobalt)', text: 'Định nghĩa extension server_name (SNI) gửi trong ClientHello ở dạng chữ rõ UTF-8/ASCII để máy chủ biết khách muốn kết nối tới tên miền ảo nào.' },
+      { title: 'RFC 8446 · TLS 1.3', color: 'var(--cobalt)', text: 'Mã hóa các thông điệp handshake sau ServerHello (chứng chỉ, dữ liệu ứng dụng), nhưng bản thân ClientHello ban đầu vẫn phải gửi plaintext.' },
+      { title: 'RFC 8484 · DNS over HTTPS', color: 'var(--teal)', text: 'Đóng gói truy vấn và phản hồi DNS trong HTTPS (port 443), giúp ẩn truy vấn DNS khỏi việc soi trực tiếp trên port 53.' },
+      { title: 'IETF ECH (draft-ietf-tls-esni)', color: 'var(--teal)', text: 'Tách ClientHello thành Outer (tên miền chung của CDN) và Inner (mã hóa bằng HPKE, chứa SNI thực) nhằm giảm rò rỉ metadata ở tầng TLS.' }
+    ]
+  };
+
+  const state = { mode: 'explore', step: 0, proto: 'tls13', policy: 'block', target: 'blocked', anim: 0, last: performance.now(), blockedDrop: false, throttled: false };
+  const byId = (id) => document.getElementById(id);
+
+  // Static labels
+  byId('tab-explore').textContent = T.tabExplore;
+  byId('tab-studio').textContent = T.tabStudio;
+  byId('btn-evidence').textContent = T.btnEvidence;
+  byId('btn-send').textContent = '▶ ' + T.btnSend;
+  byId('btn-close-evidence').textContent = T.btnClose;
+  byId('studio-prev').textContent = T.btnPrev;
+  byId('stage-heading').textContent = T.stageHeading;
+  byId('stage-sub').textContent = T.stageSub;
+  byId('lbl-client-name').textContent = T.clientName;
+  byId('lbl-server-name').textContent = T.serverName;
+  byId('ro-k1').textContent = T.roK1;
+  byId('ro-k2').textContent = T.roK2;
+  byId('ro-k3').textContent = T.roK3;
+  byId('ctrl-heading').textContent = T.ctrlHeading;
+  byId('ctrl-l1').textContent = T.ctrlL1;
+  byId('ctrl-l2').textContent = T.ctrlL2;
+  byId('ctrl-l3').textContent = T.ctrlL3;
+  byId('dissect-heading').textContent = T.dissectHeading;
+  byId('leg-exp').textContent = T.legExp;
+  byId('leg-hid').textContent = T.legHid;
+  byId('ev-title').textContent = T.evTitle;
+  byId('ev-sub').textContent = T.evSub;
+
+  byId('proto-group').innerHTML = T.protos.map(p =>
+    `<button data-proto="${p.id}" class="sim-choice accent-cobalt${p.span ? ' span-2' : ''}" aria-pressed="false"><div style="font-weight:700;">${p.name}</div><div class="sim-choice-sub">${p.sub}</div></button>`
+  ).join('');
+  byId('policy-group').innerHTML = T.policies.map(p =>
+    `<button data-policy="${p.id}" class="sim-choice accent-orange" aria-pressed="false"><div style="font-weight:700;">${p.name}</div><div class="sim-choice-sub">${p.sub}</div></button>`
+  ).join('');
+  byId('target-group').innerHTML = T.targets.map(t =>
+    `<button data-target="${t.id}" class="sim-choice accent-orange" aria-pressed="false">${t.label}</button>`
+  ).join('');
+  byId('ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function evalState() {
+    const p = T.protos.find(x => x.id === state.proto);
+    const pol = T.policies.find(x => x.id === state.policy);
+    const t = T.targets.find(x => x.id === state.target);
+    const seeDns = !p.eDns && pol.inspectL7;
+    const seeSni = !p.eSni && pol.inspectL7;
+    const seeBody = !p.eBody && pol.inspectL7;
+
+    let verdict = 'allow', vText = LOCALE === 'en' ? 'ALLOW' : 'CHO QUA', lat = p.tunnel ? '~48 ms (VPN)' : '~25 ms', reason = '';
+    if (state.policy === 'l34') {
+      reason = LOCALE === 'en'
+        ? `With DPI off, the ISP only inspects IP (${p.tunnel ? 'VPN server' : t.ip}) and port ${p.port}.`
+        : `Khi tắt DPI, ISP chỉ đọc địa chỉ IP (${p.tunnel ? 'máy chủ VPN' : t.ip}) và cổng ${p.port}.`;
+    } else if (state.policy === 'block') {
+      if (t.blocked && (seeSni || seeDns)) {
+        verdict = 'block'; vText = LOCALE === 'en' ? 'BLOCKED (TCP RST)' : 'BỊ CHẶN (TCP RST)'; lat = LOCALE === 'en' ? 'Dropped' : 'Ngắt kết nối';
+        reason = LOCALE === 'en'
+          ? `DPI reads ${t.domain} in cleartext (${state.proto === 'http' ? 'HTTP Host' : 'TLS SNI'}) and injects a TCP RST to terminate the connection.`
+          : `DPI đọc thấy ${t.domain} ở dạng chữ rõ (${state.proto === 'http' ? 'HTTP Host' : 'TLS SNI'}) và bơm gói TCP RST để ngắt kết nối.`;
+      } else if (t.blocked && p.eSni) {
+        vText = LOCALE === 'en' ? 'ALLOW (SNI hidden)' : 'CHO QUA (Ẩn SNI)';
+        reason = p.tunnel
+          ? (LOCALE === 'en' ? `VPN hides ${t.domain} inside the encrypted tunnel.` : `VPN bọc ${t.domain} bên trong đường hầm mã hóa.`)
+          : (LOCALE === 'en' ? `ECH encrypts the Inner SNI (${t.domain}); DPI only sees the generic CDN Outer SNI.` : `ECH mã hóa Inner SNI (${t.domain}); DPI chỉ thấy Outer SNI chung của CDN.`);
+      } else {
+        reason = LOCALE === 'en' ? `${t.domain} is not on the blocklist.` : `${t.domain} không nằm trong danh sách chặn.`;
+      }
+    } else if (state.policy === 'throttle') {
+      if (t.video && !p.tunnel) {
+        verdict = 'throttle'; vText = LOCALE === 'en' ? 'THROTTLED (QoS)' : 'BÓP BĂNG THÔNG (QoS)'; lat = '~180 ms · 2 Mbps';
+        reason = seeSni
+          ? (LOCALE === 'en' ? `DPI classifies streaming traffic via ${t.domain} and moves it into a lower-speed queue.` : `DPI nhận diện lưu lượng video qua ${t.domain} và đẩy vào hàng đợi tốc độ thấp.`)
+          : (LOCALE === 'en' ? `Even with ECH, DPI may still infer video traffic via CDN IP or packet timing/size.` : `Dù bật ECH, DPI vẫn có thể suy đoán lưu lượng video dựa trên IP CDN hoặc nhịp độ gói tin.`);
+      } else if (t.video && p.tunnel) {
+        reason = LOCALE === 'en' ? 'VPN hides exact destination and SNI, making per-service throttling harder.' : 'VPN che IP đích và SNI nên ISP khó phân loại chính xác dịch vụ video hơn.';
+      } else {
+        reason = LOCALE === 'en' ? 'Traffic does not match video/P2P shaping rules.' : 'Không khớp luật bóp băng thông video/P2P.';
+      }
+    } else if (state.policy === 'sig') {
+      if (p.tunnel) {
+        verdict = 'flag'; vText = LOCALE === 'en' ? 'VPN DETECTED' : 'PHÁT HIỆN VPN'; lat = '~48 ms · Flagged';
+        reason = LOCALE === 'en' ? 'DPI cannot decrypt the payload, yet it recognizes the VPN handshake signature and port.' : 'DPI không đọc được nội dung bên trong, nhưng vẫn nhận ra chữ ký bắt tay và cổng VPN.';
+      } else if (p.eSni) {
+        verdict = 'flag'; vText = LOCALE === 'en' ? 'ECH EXTENSION SEEN' : 'THẤY EXTENSION ECH'; lat = '~28 ms · Flagged';
+        reason = LOCALE === 'en' ? 'DPI cannot read the Inner SNI, but it can observe that the ECH extension is present.' : 'DPI không đọc được Inner SNI nhưng vẫn nhận diện gói ClientHello có dùng ECH.';
+      } else {
+        vText = (LOCALE === 'en' ? 'LABELED ' : 'GẮN NHÃN ') + p.label.toUpperCase();
+        reason = LOCALE === 'en' ? 'DPI classifies the flow using handshake fingerprints and cleartext headers.' : 'DPI phân loại kết nối dựa trên dấu tay bắt tay và header chữ rõ.';
+      }
+    }
+
+    const vis = p.tunnel ? (LOCALE === 'en' ? ['VPN server IP', 'Packet size/timing', 'Port ' + p.port] : ['IP máy chủ VPN', 'Kích thước/nhịp gói', 'Port ' + p.port])
+      : ['IP ' + t.ip, 'Port ' + p.port, ...(seeDns ? ['DNS'] : []), ...(seeSni ? [state.proto === 'http' ? 'HTTP Host' : 'TLS SNI'] : []), ...(seeBody ? (LOCALE === 'en' ? ['URL & body'] : ['URL & nội dung']) : [])];
+    const hid = p.tunnel ? (LOCALE === 'en' ? ['Real IP', 'DNS', 'SNI', 'Payload'] : ['IP đích thực', 'DNS', 'SNI', 'Nội dung web'])
+      : [...(!p.eDns ? [] : ['DNS']), ...(!p.eSni ? [] : ['Inner SNI']), ...(!p.eBody ? [] : (LOCALE === 'en' ? ['URL & payload'] : ['URL & nội dung']))];
+
+    return { p, pol, t, verdict, vText, lat, reason, vis, hid, seeDns, seeSni, seeBody };
+  }
+
+  function render() {
+    const ev = evalState();
+    state.blockedDrop = ev.verdict === 'block';
+    state.throttled = ev.verdict === 'throttle';
+
+    document.querySelectorAll('#proto-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.proto === state.proto)));
+    document.querySelectorAll('#policy-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.policy === state.policy)));
+    document.querySelectorAll('#target-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.target === state.target)));
+
+    byId('ro-v1').textContent = ev.vis.join(', ');
+    byId('ro-v2').textContent = ev.hid.length ? ev.hid.join(', ') : T.noneHidden;
+    byId('ro-v3').textContent = `${ev.vText} · ${ev.lat}`;
+
+    const vb = byId('verdict-badge');
+    vb.textContent = ev.vText;
+    vb.className = 'ls-badge mono ' + (
+      ev.verdict === 'block' ? 'ls-badge-ember' :
+      ev.verdict === 'throttle' ? 'ls-badge-gold' :
+      ev.verdict === 'flag' ? 'ls-badge-cobalt' : 'ls-badge-teal'
+    );
+
+    byId('client-proto-label').textContent = ev.p.label;
+    byId('server-domain-label').textContent = ev.p.tunnel ? 'vpn-gateway' : ev.t.domain;
+    byId('dpi-layer-text').textContent = ev.pol.inspectL7 ? 'L3 · L4 · L7' : 'L3 · L4';
+    const seenEl = byId('dpi-seen-text');
+    seenEl.textContent = !ev.pol.inspectL7 ? (LOCALE === 'en' ? 'L7 skipped' : 'Bỏ qua L7')
+      : ev.p.tunnel ? (LOCALE === 'en' ? 'VPN tunnel' : 'Đường hầm VPN')
+      : ev.p.eSni ? (LOCALE === 'en' ? 'Inner SNI: hid' : 'Inner SNI: ẩn')
+      : state.proto === 'http' ? (LOCALE === 'en' ? 'Host: plain' : 'Host: rõ') : (LOCALE === 'en' ? 'SNI: plain' : 'SNI: rõ ràng');
+    seenEl.setAttribute('fill', !ev.pol.inspectL7 ? '#9b9991' : (ev.p.tunnel || ev.p.eSni ? '#0d9488' : '#e05a1e'));
+    byId('dpi-policy-label').textContent = ev.pol.name;
+    byId('dpi-speed-label').textContent = ev.verdict === 'block' ? (LOCALE === 'en' ? 'Action: Drop' : 'Phản ứng: Cắt')
+      : ev.verdict === 'throttle' ? (LOCALE === 'en' ? 'Action: Shape' : 'Phản ứng: Chậm')
+      : ev.verdict === 'flag' ? (LOCALE === 'en' ? 'Action: Flag' : 'Phản ứng: Gắn nhãn')
+      : (LOCALE === 'en' ? 'Action: Pass' : 'Phản ứng: Cho qua');
+
+    const dpiFrame = byId('dpi-frame'), dpiPulse = byId('dpi-pulse'), pipeOut = byId('pipe-out'), pipeDrop = byId('pipe-drop'), nodeDrop = byId('node-drop');
+    if (ev.verdict === 'block') {
+      dpiFrame.setAttribute('stroke', '#ef4444'); dpiPulse.setAttribute('stroke', '#ef4444'); dpiPulse.setAttribute('opacity', '0.8'); dpiPulse.classList.add('pulse-ring');
+      pipeOut.setAttribute('stroke', '#9b9991'); pipeOut.setAttribute('opacity', '0.25'); pipeOut.classList.remove('flow-active', 'flow-slow');
+      pipeDrop.setAttribute('opacity', '1'); pipeDrop.classList.add('flow-active'); nodeDrop.setAttribute('opacity', '1');
+    } else if (ev.verdict === 'throttle') {
+      dpiFrame.setAttribute('stroke', '#d69624'); dpiPulse.setAttribute('opacity', '0'); dpiPulse.classList.remove('pulse-ring');
+      pipeOut.setAttribute('stroke', '#d69624'); pipeOut.setAttribute('opacity', '1'); pipeOut.setAttribute('marker-end', 'url(#arrow-gold)');
+      pipeOut.classList.remove('flow-active'); pipeOut.classList.add('flow-slow');
+      pipeDrop.setAttribute('opacity', '0.18'); pipeDrop.classList.remove('flow-active'); nodeDrop.setAttribute('opacity', '0.22');
+    } else {
+      dpiFrame.setAttribute('stroke', ev.pol.inspectL7 ? '#e05a1e' : '#9b9991'); dpiPulse.setAttribute('opacity', '0'); dpiPulse.classList.remove('pulse-ring');
+      pipeOut.setAttribute('stroke', '#0d9488'); pipeOut.setAttribute('opacity', '1'); pipeOut.setAttribute('marker-end', 'url(#arrow-teal)');
+      pipeOut.classList.remove('flow-slow'); pipeOut.classList.add('flow-active');
+      pipeDrop.setAttribute('opacity', '0.18'); pipeDrop.classList.remove('flow-active'); nodeDrop.setAttribute('opacity', '0.22');
+    }
+
+    const layers = [
+      { code: 'L3 · IP', val: ev.p.tunnel ? '10.0.0.5 → 198.18.0.10 (VPN)' : `10.0.0.5 → ${ev.t.ip} (${ev.t.domain})`, status: 'exp' },
+      { code: 'L4 · TCP/UDP', val: `Port ${ev.p.port}` + (ev.verdict === 'block' ? ' · [TCP RST]' : ' · [SYN / DATA]'), status: 'exp' },
+      { code: 'L7 · DNS', val: ev.p.eDns ? '🔒 Encrypted (DoH / VPN)' : `Query A? ${ev.t.domain}`, status: ev.seeDns ? 'exp' : (!ev.p.eDns && !ev.pol.inspectL7 ? 'skip' : 'hid') },
+      { code: 'L7 · TLS / HTTP', val: ev.p.tunnel ? '🔒 Inside VPN tunnel' : (ev.p.eSni ? 'Outer: cdn.provider · Inner: 🔒 [HPKE]' : (state.proto === 'http' ? `Host: ${ev.t.domain} · GET ${ev.t.url}` : `SNI: ${ev.t.domain}`)), status: ev.seeSni ? 'exp' : (!ev.p.eSni && !ev.pol.inspectL7 ? 'skip' : 'hid') },
+      { code: 'L7 · Payload', val: ev.p.eBody ? '🔒 Ciphertext (TLS 1.3 / AEAD)' : `<html>...${ev.t.url}...</html>`, status: ev.seeBody ? 'exp' : (!ev.p.eBody && !ev.pol.inspectL7 ? 'skip' : 'hid') }
+    ];
+    byId('packet-layers').innerHTML = layers.map(l => {
+      const cls = l.status === 'exp' ? 'sim-layer-exp' : (l.status === 'skip' ? 'sim-layer-skip' : 'sim-layer-hid');
+      const bCls = l.status === 'exp' ? 'ls-badge-orange' : (l.status === 'skip' ? 'ls-badge-gold' : 'ls-badge-teal');
+      const bTxt = l.status === 'exp' ? T.badgeExp : (l.status === 'skip' ? T.badgeSkip : T.badgeHid);
+      return `<div class="sim-layer ${cls}"><div style="min-width:0;"><div class="mono" style="font-size:12px;font-weight:700;">${l.code}</div><div class="mono" style="font-size:13px;word-break:break-all;margin-top:2px;">${l.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${bTxt}</span></div>`;
+    }).join('');
+
+    byId('explanation-box').innerHTML = `<strong>${T.whyLabel}</strong> ${ev.reason}`;
+    state.anim = 0;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('studio-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('studio-step-title').textContent = s.title;
+    byId('studio-step-desc').textContent = s.desc;
+    byId('studio-prev').disabled = state.step === 0;
+    byId('studio-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('studio-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('studio-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    Object.assign(state, T.steps[state.step].apply);
+    renderStudio();
+    render();
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    byId('tab-explore').setAttribute('aria-selected', String(mode === 'explore'));
+    byId('tab-studio').setAttribute('aria-selected', String(mode === 'studio'));
+    byId('studio-bar').classList.toggle('hidden', mode !== 'studio');
+    if (mode === 'studio') goStep(state.step);
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - state.last) / 1000);
+    state.last = now;
+    const speed = state.throttled && state.anim > 0.45 ? 0.19 : 0.42;
+    state.anim += dt * speed;
+    if (state.anim > 1.15) state.anim = 0;
+
+    const u = Math.min(1, state.anim), token = byId('packet-token'), bg = byId('packet-bg'), txt = byId('packet-text');
+    let x = 160, y = 92;
+    if (u <= 0.48) {
+      x = 158 + (u / 0.48) * (404 - 158);
+      bg.setAttribute('fill', '#2563eb');
+      txt.textContent = state.proto === 'vpn' ? 'VPN' : (state.proto === 'ech' ? 'ECH' : 'PKT');
+    } else {
+      const k = (u - 0.48) / 0.52;
+      if (state.blockedDrop) { x = 404; y = 92 + k * (198 - 92); bg.setAttribute('fill', '#ef4444'); txt.textContent = 'RST'; }
+      else if (state.throttled) { x = 404 + k * (654 - 404); bg.setAttribute('fill', '#d69624'); txt.textContent = 'SLOW'; }
+      else { x = 404 + k * (654 - 404); bg.setAttribute('fill', '#0d9488'); txt.textContent = 'OK'; }
+    }
+    token.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+    requestAnimationFrame(tick);
+  }
+
+  byId('tab-explore').addEventListener('click', () => setMode('explore'));
+  byId('tab-studio').addEventListener('click', () => setMode('studio'));
+  byId('studio-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('studio-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setMode('explore') : goStep(state.step + 1));
+  byId('btn-send').addEventListener('click', () => { state.anim = 0; });
+  byId('btn-evidence').addEventListener('click', () => byId('evidence-panel').classList.toggle('hidden'));
+  byId('btn-close-evidence').addEventListener('click', () => byId('evidence-panel').classList.add('hidden'));
+  document.querySelectorAll('#proto-group button').forEach(b => b.addEventListener('click', () => { state.proto = b.dataset.proto; render(); }));
+  document.querySelectorAll('#policy-group button').forEach(b => b.addEventListener('click', () => { state.policy = b.dataset.policy; render(); }));
+  document.querySelectorAll('#target-group button').forEach(b => b.addEventListener('click', () => { state.target = b.dataset.target; render(); }));
+
+  render();
+  requestAnimationFrame(tick);
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Tường lửa truyền thống chỉ kiểm tra IP và Port (L3–L4); DPI mở sâu vào payload/header ứng dụng (L7).</li><li>Với HTTPS (TLS 1.3, RFC 8446), nội dung trang web được mã hóa, nhưng gói ClientHello ban đầu vẫn mang trường SNI (RFC 6066) dạng chữ rõ.</li><li>DoH (RFC 8484) che truy vấn DNS, ECH mã hóa Inner SNI, còn VPN bọc toàn bộ lưu lượng vào một đường hầm mã hóa.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về DPI</h2>
+      <article class="ls-faq-item"><h3>Dùng HTTPS có tránh được DPI của nhà mạng không?</h3><p>HTTPS bảo vệ nội dung trang web và URL chi tiết, nhưng nếu chưa bật ECH thì trường SNI trong gói TLS ClientHello vẫn ở dạng chữ rõ, đủ để DPI nhận biết tên miền bạn kết nối tới.</p></article><article class="ls-faq-item"><h3>Bật DNS over HTTPS (DoH) đã ẩn hoàn toàn tên miền chưa?</h3><p>Chưa. DoH (RFC 8484) chỉ mã hóa bước phân giải DNS; kết nối TLS ngay sau đó vẫn có thể gửi SNI plaintext trừ khi trình duyệt và máy chủ cùng hỗ trợ ECH.</p></article><article class="ls-faq-item"><h3>VPN có khiến ISP không biết gì cả không?</h3><p>ISP không đọc được IP đích thực, DNS, SNI hay nội dung bên trong đường hầm VPN, nhưng vẫn thấy bạn đang kết nối tới IP của máy chủ VPN và có thể nhận diện chữ ký giao thức VPN.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc6066#section-3" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 6066</strong></a> — §3 — Server Name Indication (SNI)</li><li><a href="https://datatracker.ietf.org/doc/html/rfc8446" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 8446</strong></a> — The Transport Layer Security (TLS) Protocol Version 1.3</li><li><a href="https://datatracker.ietf.org/doc/html/rfc8484" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 8484</strong></a> — DNS Queries over HTTPS (DoH)</li><li><a href="https://datatracker.ietf.org/doc/draft-ietf-tls-esni/" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>IETF ECH</strong></a> — TLS Encrypted Client Hello (draft-ietf-tls-esni)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: Các giá trị độ trễ hiển thị trong mô phỏng (ví dụ 25 ms, 48 ms, 180 ms) mang tính minh họa khái niệm (illustrative). Hành vi chặn/bóp băng thông thực tế phụ thuộc từng nhà mạng.</p>
+    </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

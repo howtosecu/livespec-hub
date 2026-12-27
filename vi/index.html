@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiveSpec — Không chỉ đọc tài liệu — hãy bấm thử.</title>
+  <meta name="description" content="LiveSpec xuất bản các mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc (RFC, spec, tài liệu chính thức) — bắt đầu từ ngách Tech." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="LiveSpec — Không chỉ đọc tài liệu — hãy bấm thử." />
+  <meta property="og:description" content="LiveSpec xuất bản các mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc (RFC, spec, tài liệu chính thức) — bắt đầu từ ngách Tech." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/" />
+  
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>LiveSpec · Bản xuất bản tương tác</span></div>
+      <h1>Không chỉ đọc tài liệu — hãy bấm thử.</h1>
+      <p class="ls-lead">LiveSpec xuất bản các mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc (RFC, spec, tài liệu chính thức) — bắt đầu từ ngách Tech.</p>
+    </section>
+    <section class="ls-section">
+      <h2>Thư viện mô phỏng</h2>
+      <div class="ls-grid-2">
+      <a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span class="ls-badge ls-badge-orange">tech</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">5 phút tương tác</span>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">DPI nhà mạng ISP hoạt động như thế nào?</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">Mạng</span> <span class="ls-badge">Bảo mật</span> <span class="ls-badge">TLS 1.3</span></div>
+      </a></div>
+    </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

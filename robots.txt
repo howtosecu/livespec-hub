@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://howtosecu.github.io/livespec-hub/sitemap.xml
