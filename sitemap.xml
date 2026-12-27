@@ -2,6 +2,8 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/isp-dpi/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/tls-handshake-ech/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/isp-dpi/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/tls-handshake-ech/</loc></url>
 </urlset>

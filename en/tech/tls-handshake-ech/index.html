@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TLS 1.3 Handshake &amp; ECH Explained Interactively — LiveSpec</title>
+  <meta name="description" content="Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/tls-handshake-ech/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/tls-handshake-ech/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/tls-handshake-ech/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="TLS 1.3 Handshake &amp; ECH Explained Interactively — LiveSpec" />
+  <meta property="og:description" content="Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/tls-handshake-ech/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/tls-handshake-ech.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"TLS 1.3 Handshake & Encrypted Client Hello (ECH)","description":"Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.","inLanguage":"en","dateModified":"2026-12-27","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/tls-handshake-ech/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why is TLS 1.3 faster than TLS 1.2?","acceptedAnswer":{"@type":"Answer","text":"Under RFC 8446, the client sends its Diffie-Hellman key share inside the very first ClientHello, allowing the handshake to complete in 1-RTT instead of 2-RTT."}},{"@type":"Question","name":"Where does the client get the public key for ECH?","acceptedAnswer":{"@type":"Answer","text":"The target server or CDN publishes an ECHConfig (with an HPKE public key) in DNS HTTPS/SVCB records, which the client retrieves before initiating TLS."}},{"@type":"Question","name":"Does ECH hide everything from an ISP?","acceptedAnswer":{"@type":"Answer","text":"ECH hides the real hostname (Inner SNI) and ALPN from on-path observers, though the ISP can still see the front-end CDN IP, the generic Outer SNI, and the presence of the ECH extension."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/tls-handshake-ech/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 5 min interactive</span></div>
+      <h1>TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h1>
+      <p class="ls-lead">TLS 1.3 (RFC 8446) cuts handshake latency down to 1-RTT and encrypts most handshake messages, yet the initial ClientHello still exposes SNI. ECH closes that gap by splitting Outer and Inner ClientHellos and encrypting the inner payload with HPKE.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="tls-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="tls-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="tls-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="tls-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="tls-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="tls-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="tls-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="tls-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="tls-prev" class="sim-btn-ghost"></button>
+        <button id="tls-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="tls-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Mode selector + Metrics -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="tls-mode-group"></div>
+      <span id="tls-rtt-badge" class="ls-badge mono ls-badge-cobalt"></span>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="tls-k1"></div><div class="sim-readout-v mono" id="tls-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="tls-k2"></div><div class="sim-readout-v" id="tls-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="tls-k3"></div><div class="sim-readout-v" id="tls-v3" style="color:var(--teal);"></div></div>
+    </div>
+  </section>
+
+  <!-- Handshake sequence lanes -->
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="tls-seq-title"></strong>
+      <div style="display:flex;gap:12px;font-size:12px;color:var(--muted);">
+        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:var(--orange);display:inline-block;"></span><span id="tls-leg-plain"></span></span>
+        <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:var(--teal);display:inline-block;"></span><span id="tls-leg-enc"></span></span>
+      </div>
+    </div>
+
+    <div id="tls-lanes" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="tls-explain" class="sim-explain"></div>
+  </section>
+
+  <!-- Outer vs Inner ClientHello box (highlighted for ECH) -->
+  <section id="ech-box" class="ls-card sim-stack hidden" style="gap:10px;border-color:rgba(13,148,136,0.5);">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="ech-box-title"></strong>
+      <span class="ls-badge mono ls-badge-teal">RFC 9180 · HPKE</span>
+    </div>
+    <div class="ls-grid-2">
+      <div class="sim-layer sim-layer-exp" style="flex-direction:column;gap:4px;">
+        <div class="mono" style="font-size:12px;font-weight:700;color:var(--orange);" id="ech-outer-title"></div>
+        <div class="mono" style="font-size:13px;">SNI: cdn-public.example</div>
+        <div style="font-size:12px;color:var(--muted);" id="ech-outer-note"></div>
+      </div>
+      <div class="sim-layer sim-layer-hid" style="flex-direction:column;gap:4px;">
+        <div class="mono" style="font-size:12px;font-weight:700;color:var(--teal);" id="ech-inner-title"></div>
+        <div class="mono" style="font-size:13px;">🔒 SNI: private-app.example · ALPN: h2</div>
+        <div style="font-size:12px;color:var(--muted);" id="ech-inner-note"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tls-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="tls-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="tls-ev-sub"></div>
+      </div>
+      <button id="tls-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="tls-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (4 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Handshake latency', k2: 'Exposed to ISP / Observer', k3: 'Protected after handshake',
+    seqTitle: 'Handshake message timeline (Client ↔ Server)', legPlain: 'Plaintext (visible)', legEnc: 'Encrypted',
+    badgePlain: 'PLAINTEXT', badgeEnc: 'ENCRYPTED',
+    echTitle: 'Inside the ECH ClientHello split',
+    echOuterTitle: 'OUTER CLIENTHELLO (PLAINTEXT)', echOuterNote: 'Generic routing SNI shared by all sites behind the CDN.',
+    echInnerTitle: 'INNER CLIENTHELLO (HPKE ENCRYPTED)', echInnerNote: 'Decrypted only by the edge server holding the private key.',
+    evTitle: 'Evidence & Primary Standards', evSub: 'Conceptual comparison based on RFC 8446, RFC 6066, RFC 9180, and IETF ECH.',
+    modes: [
+      { id: 'tls12', label: 'TLS 1.2 (2-RTT)', rtt: '2-RTT', exposed: 'SNI + Certificate + Cipher list', hidden: 'HTTP payload only',
+        why: 'TLS 1.2 exchanges parameters in cleartext across two round trips before deriving traffic keys — exposing both the SNI and the server certificate.',
+        msgs: [
+          { dir: 'C → S', name: 'ClientHello', detail: 'Plain SNI (private-app.example), cipher list', enc: false },
+          { dir: 'S → C', name: 'ServerHello + Certificate', detail: 'Server cert & identity sent in cleartext', enc: false },
+          { dir: 'C → S', name: 'ClientKeyExchange + Finished', detail: 'Key exchange completes (2nd RTT)', enc: false },
+          { dir: 'C ↔ S', name: 'Application Data', detail: 'Encrypted HTTP traffic', enc: true }
+        ]
+      },
+      { id: 'tls13', label: 'TLS 1.3 (1-RTT)', rtt: '1-RTT', exposed: 'Plain ClientHello SNI', hidden: 'Certificate + Extensions + HTTP',
+        why: 'RFC 8446 includes the key share in the very first ClientHello, dropping latency to 1-RTT and encrypting the server certificate — yet the SNI itself remains plaintext.',
+        msgs: [
+          { dir: 'C → S', name: 'ClientHello + key_share', detail: 'Plain SNI (private-app.example) still visible', enc: false },
+          { dir: 'S → C', name: 'ServerHello', detail: 'Server key_share negotiates shared secret', enc: false },
+          { dir: 'S → C', name: 'Certificate + Finished', detail: 'Encrypted immediately after ServerHello', enc: true },
+          { dir: 'C ↔ S', name: 'Application Data', detail: 'AEAD-encrypted HTTP traffic', enc: true }
+        ]
+      },
+      { id: 'ech', label: 'TLS 1.3 + ECH', rtt: '1-RTT', exposed: 'Outer CDN SNI + ECH flag', hidden: 'Real Inner SNI + Cert + HTTP',
+        why: 'ECH splits the ClientHello: observers only see a shared CDN Outer SNI, while the real hostname lives inside an HPKE-encrypted Inner ClientHello (RFC 9180).',
+        msgs: [
+          { dir: 'C → S', name: 'ClientHello (Outer + 🔒 Inner)', detail: 'Outer: cdn-public.example · Inner: HPKE-encrypted', enc: true, partial: true },
+          { dir: 'S → C', name: 'ServerHello', detail: 'Edge decrypts Inner ClientHello & negotiates secret', enc: false },
+          { dir: 'S → C', name: 'Certificate + Finished', detail: 'Encrypted server identity & verification', enc: true },
+          { dir: 'C ↔ S', name: 'Application Data', detail: 'AEAD-encrypted HTTP traffic', enc: true }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'TLS 1.2 exposed the certificate', desc: 'Older TLS 1.2 needed 2 round trips and sent the server certificate in plaintext, making site identification trivial.', mode: 'tls12' },
+      { title: 'TLS 1.3 cut latency to 1-RTT', desc: 'RFC 8446 sends the key share right inside ClientHello and encrypts the server certificate immediately after ServerHello.', mode: 'tls13' },
+      { title: 'The last plaintext leak: SNI', desc: 'Even in TLS 1.3, ClientHello cannot wait for shared keys — so the SNI hostname stays visible to middleboxes and ISP DPI.', mode: 'tls13' },
+      { title: 'ECH closes the SNI gap with HPKE', desc: 'By fetching an HPKE public key from DNS beforehand, the client encrypts the real Inner ClientHello and hides behind a shared CDN Outer SNI.', mode: 'ech' }
+    ],
+    evidence: [
+      { title: 'RFC 8446 · TLS 1.3', color: 'var(--cobalt)', text: 'Establishes the 1-RTT handshake and encrypts all handshake messages after ServerHello.' },
+      { title: 'RFC 6066 · §3 (SNI)', color: 'var(--cobalt)', text: 'Defines the plaintext server_name extension sent in ClientHello for virtual hosting.' },
+      { title: 'RFC 9180 · HPKE', color: 'var(--teal)', text: 'Specifies Hybrid Public Key Encryption used to seal the Inner ClientHello payload.' },
+      { title: 'IETF ECH (draft-ietf-tls-esni)', color: 'var(--teal)', text: 'Splits ClientHello into Outer (public routing) and Inner (encrypted real SNI and ALPN).' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (4 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Số vòng bắt tay (RTT)', k2: 'Lộ trước ISP / Middlebox', k3: 'Đã được mã hóa',
+    seqTitle: 'Dòng thời gian gói tin bắt tay (Client ↔ Server)', legPlain: 'Chữ rõ (ISP thấy)', legEnc: 'Đã mã hóa',
+    badgePlain: 'CHỮ RÕ', badgeEnc: 'MÃ HÓA',
+    echTitle: 'Cấu trúc tách đôi của ECH ClientHello',
+    echOuterTitle: 'OUTER CLIENTHELLO (CHỮ RÕ)', echOuterNote: 'Tên miền chung của CDN dùng để định tuyến mọi website phía sau.',
+    echInnerTitle: 'INNER CLIENTHELLO (MÃ HÓA HPKE)', echInnerNote: 'Chỉ máy chủ biên (edge) giữ private key mới giải mã được.',
+    evTitle: 'Bằng chứng & Tiêu chuẩn gốc', evSub: 'So sánh khái niệm dựa trên RFC 8446, RFC 6066, RFC 9180 và IETF ECH.',
+    modes: [
+      { id: 'tls12', label: 'TLS 1.2 (2-RTT)', rtt: '2-RTT', exposed: 'SNI + Chứng chỉ + Cipher list', hidden: 'Chỉ nội dung HTTP',
+        why: 'TLS 1.2 cần 2 vòng trao đổi và gửi chứng chỉ server cùng nhiều tham số dạng chữ rõ trước khi tạo khóa — lộ cả SNI lẫn danh tính máy chủ.',
+        msgs: [
+          { dir: 'C → S', name: 'ClientHello', detail: 'SNI rõ (private-app.example), danh sách cipher', enc: false },
+          { dir: 'S → C', name: 'ServerHello + Certificate', detail: 'Chứng chỉ & danh tính server gửi chữ rõ', enc: false },
+          { dir: 'C → S', name: 'ClientKeyExchange + Finished', detail: 'Hoàn tất trao đổi khóa (vòng RTT thứ 2)', enc: false },
+          { dir: 'C ↔ S', name: 'Application Data', detail: 'Lưu lượng HTTP đã mã hóa', enc: true }
+        ]
+      },
+      { id: 'tls13', label: 'TLS 1.3 (1-RTT)', rtt: '1-RTT', exposed: 'SNI trong ClientHello', hidden: 'Chứng chỉ + Extensions + HTTP',
+        why: 'RFC 8446 gửi sẵn key share ngay trong ClientHello đầu tiên, giảm xuống 1-RTT và mã hóa chứng chỉ server — nhưng trường SNI vẫn ở dạng chữ rõ.',
+        msgs: [
+          { dir: 'C → S', name: 'ClientHello + key_share', detail: 'SNI chữ rõ (private-app.example) vẫn bị lộ', enc: false },
+          { dir: 'S → C', name: 'ServerHello', detail: 'Server gửi key_share để lập khóa chung', enc: false },
+          { dir: 'S → C', name: 'Certificate + Finished', detail: 'Mã hóa ngay sau gói ServerHello', enc: true },
+          { dir: 'C ↔ S', name: 'Application Data', detail: 'Lưu lượng HTTP mã hóa AEAD', enc: true }
+        ]
+      },
+      { id: 'ech', label: 'TLS 1.3 + ECH', rtt: '1-RTT', exposed: 'Outer CDN SNI + cờ ECH', hidden: 'Inner SNI thực + Chứng chỉ + HTTP',
+        why: 'ECH tách đôi ClientHello: bộ quan sát chỉ thấy Outer SNI chung của CDN, còn tên miền thực nằm trong Inner ClientHello được mã hóa bằng HPKE (RFC 9180).',
+        msgs: [
+          { dir: 'C → S', name: 'ClientHello (Outer + 🔒 Inner)', detail: 'Outer: cdn-public.example · Inner: mã hóa HPKE', enc: true, partial: true },
+          { dir: 'S → C', name: 'ServerHello', detail: 'Edge giải mã Inner ClientHello & tạo khóa chung', enc: false },
+          { dir: 'S → C', name: 'Certificate + Finished', detail: 'Chứng chỉ & bước xác thực đã mã hóa', enc: true },
+          { dir: 'C ↔ S', name: 'Application Data', detail: 'Lưu lượng HTTP mã hóa AEAD', enc: true }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'TLS 1.2 để lộ cả chứng chỉ', desc: 'TLS 1.2 cũ cần 2 vòng trao đổi và gửi chứng chỉ server dạng chữ rõ, rất dễ nhận diện trang web.', mode: 'tls12' },
+      { title: 'TLS 1.3 rút xuống 1-RTT', desc: 'RFC 8446 gửi sẵn key share ngay trong ClientHello và mã hóa chứng chỉ server ngay sau ServerHello.', mode: 'tls13' },
+      { title: 'Điểm rò rỉ cuối cùng: SNI', desc: 'Ngay cả trên TLS 1.3, ClientHello đầu tiên chưa có khóa chung nên SNI vẫn lộ cho thiết bị trung gian và DPI.', mode: 'tls13' },
+      { title: 'ECH bịt kín SNI bằng HPKE', desc: 'Lấy khóa công khai HPKE từ DNS trước khi kết nối, client mã hóa Inner ClientHello và ẩn sau Outer SNI chung của CDN.', mode: 'ech' }
+    ],
+    evidence: [
+      { title: 'RFC 8446 · TLS 1.3', color: 'var(--cobalt)', text: 'Thiết lập bắt tay 1-RTT và mã hóa toàn bộ thông điệp handshake ngay sau ServerHello.' },
+      { title: 'RFC 6066 · §3 (SNI)', color: 'var(--cobalt)', text: 'Định nghĩa phần mở rộng server_name gửi dạng chữ rõ trong ClientHello.' },
+      { title: 'RFC 9180 · HPKE', color: 'var(--teal)', text: 'Chuẩn mã hóa khóa công khai lai (HPKE) dùng để khóa Inner ClientHello.' },
+      { title: 'IETF ECH (draft-ietf-tls-esni)', color: 'var(--teal)', text: 'Tách ClientHello thành Outer (định tuyến công khai) và Inner (chứa SNI thực đã mã hóa).' }
+    ]
+  };
+
+  const state = { mode: 'tls13', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('tls-tab-explore').textContent = T.tabExplore;
+  byId('tls-tab-studio').textContent = T.tabStudio;
+  byId('tls-btn-evidence').textContent = T.btnEvidence;
+  byId('tls-prev').textContent = T.btnPrev;
+  byId('tls-k1').textContent = T.k1;
+  byId('tls-k2').textContent = T.k2;
+  byId('tls-k3').textContent = T.k3;
+  byId('tls-seq-title').textContent = T.seqTitle;
+  byId('tls-leg-plain').textContent = T.legPlain;
+  byId('tls-leg-enc').textContent = T.legEnc;
+  byId('ech-box-title').textContent = T.echTitle;
+  byId('ech-outer-title').textContent = T.echOuterTitle;
+  byId('ech-outer-note').textContent = T.echOuterNote;
+  byId('ech-inner-title').textContent = T.echInnerTitle;
+  byId('ech-inner-note').textContent = T.echInnerNote;
+  byId('tls-ev-title').textContent = T.evTitle;
+  byId('tls-ev-sub').textContent = T.evSub;
+  byId('tls-ev-close').textContent = T.btnClose;
+
+  byId('tls-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="min-width:140px;font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('tls-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#tls-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('tls-rtt-badge').textContent = m.rtt;
+    byId('tls-v1').textContent = m.rtt;
+    byId('tls-v2').textContent = m.exposed;
+    byId('tls-v3').textContent = m.hidden;
+
+    byId('tls-lanes').innerHTML = m.msgs.map((msg, i) => {
+      const cls = msg.partial ? 'sim-layer-skip' : (msg.enc ? 'sim-layer-hid' : 'sim-layer-exp');
+      const bCls = msg.partial ? 'ls-badge-teal' : (msg.enc ? 'ls-badge-teal' : 'ls-badge-orange');
+      const bTxt = msg.partial ? 'OUTER + 🔒 INNER' : (msg.enc ? T.badgeEnc : T.badgePlain);
+      return `<div class="sim-layer ${cls}">
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="mono" style="font-size:11px;font-weight:700;color:var(--muted);">#${i + 1} · ${msg.dir}</span>
+            <strong style="font-size:13px;">${msg.name}</strong>
+          </div>
+          <div class="mono" style="font-size:12px;color:var(--muted);margin-top:3px;">${msg.detail}</div>
+        </div>
+        <span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${bTxt}</span>
+      </div>`;
+    }).join('');
+
+    byId('tls-explain').textContent = m.why;
+    byId('ech-box').classList.toggle('hidden', state.mode !== 'ech');
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('tls-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('tls-step-title').textContent = s.title;
+    byId('tls-step-desc').textContent = s.desc;
+    byId('tls-prev').disabled = state.step === 0;
+    byId('tls-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('tls-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('tls-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('tls-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('tls-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('tls-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('tls-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('tls-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('tls-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('tls-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('tls-btn-evidence').addEventListener('click', () => byId('tls-ev-panel').classList.toggle('hidden'));
+  byId('tls-ev-close').addEventListener('click', () => byId('tls-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#tls-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>TLS 1.2 requires 2 round trips (2-RTT) and transmits the server certificate and several handshake messages in plaintext.</li><li>TLS 1.3 (RFC 8446) completes in 1-RTT and encrypts everything after ServerHello, yet the initial ClientHello still sends SNI (RFC 6066) in cleartext.</li><li>ECH places the real SNI inside an HPKE-encrypted Inner ClientHello (RFC 9180), exposing only a shared CDN Outer ClientHello on the wire.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Why is TLS 1.3 faster than TLS 1.2?</h3><p>Under RFC 8446, the client sends its Diffie-Hellman key share inside the very first ClientHello, allowing the handshake to complete in 1-RTT instead of 2-RTT.</p></article><article class="ls-faq-item"><h3>Where does the client get the public key for ECH?</h3><p>The target server or CDN publishes an ECHConfig (with an HPKE public key) in DNS HTTPS/SVCB records, which the client retrieves before initiating TLS.</p></article><article class="ls-faq-item"><h3>Does ECH hide everything from an ISP?</h3><p>ECH hides the real hostname (Inner SNI) and ALPN from on-path observers, though the ISP can still see the front-end CDN IP, the generic Outer SNI, and the presence of the ECH extension.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc8446" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 8446</strong></a> — The Transport Layer Security (TLS) Protocol Version 1.3</li><li><a href="https://datatracker.ietf.org/doc/html/rfc6066#section-3" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 6066</strong></a> — §3 — Server Name Indication (SNI)</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9180" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9180</strong></a> — Hybrid Public Key Encryption (HPKE)</li><li><a href="https://datatracker.ietf.org/doc/draft-ietf-tls-esni/" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>IETF ECH</strong></a> — TLS Encrypted Client Hello (draft-ietf-tls-esni)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: Message flows are grouped into representative handshake phases (ClientHello, ServerHello, Certificate, Finished, Application Data) to highlight the plaintext vs ciphertext boundary.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
