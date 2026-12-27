@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNS vs DoT (Port 853) vs DoH (Port 443) Explained — LiveSpec</title>
+  <meta name="description" content="Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/dns-doh-dot/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/dns-doh-dot/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/dns-doh-dot/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="DNS vs DoT (Port 853) vs DoH (Port 443) Explained — LiveSpec" />
+  <meta property="og:description" content="Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/dns-doh-dot/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/dns-doh-dot.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Traditional DNS vs DoT vs DoH: What Is the Difference?","description":"Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.","inLanguage":"en","dateModified":"2026-12-27","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/dns-doh-dot/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Should I use DoT or DoH?","acceptedAnswer":{"@type":"Answer","text":"Both protect DNS queries with TLS encryption. DoT (port 853) is clean for OS/router-level control and network visibility, whereas DoH (port 443) survives restrictive Wi-Fi networks that block port 853."}},{"@type":"Question","name":"Does DoH or DoT replace a VPN?","acceptedAnswer":{"@type":"Answer","text":"No. DoH and DoT only encrypt the DNS lookup step. Destination IPs, plaintext TLS SNI (without ECH), and packet timing still remain visible to on-path observers."}},{"@type":"Question","name":"Why do ISPs and enterprise admins pay close attention to DoH?","acceptedAnswer":{"@type":"Answer","text":"Because DoH shares port 443 with normal web traffic, applications can bypass local DNS resolvers used for malware filtering, parental controls, or traffic telemetry."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/dns-doh-dot/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 min interactive</span></div>
+      <h1>Traditional DNS vs DoT vs DoH: What Is the Difference?</h1>
+      <p class="ls-lead">Before opening any website, your device queries DNS to translate a hostname into an IP address. Compare DNS (port 53), DoT (port 853), and DoH (port 443) below to see what an ISP or firewall can observe and how easily each can be blocked.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="dns-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="dns-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="dns-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="dns-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="dns-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="dns-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="dns-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="dns-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="dns-prev" class="sim-btn-ghost"></button>
+        <button id="dns-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="dns-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Protocol Selector + Firewall Toggle -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="dns-mode-group"></div>
+      <button id="dns-fw-toggle" class="sim-choice accent-orange" aria-pressed="false" style="font-weight:700;"></button>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="dns-k1"></div><div class="sim-readout-v mono" id="dns-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="dns-k2"></div><div class="sim-readout-v" id="dns-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="dns-k3"></div><div class="sim-readout-v mono" id="dns-v3"></div></div>
+    </div>
+  </section>
+
+  <!-- DNS Query Comparison Anatomy -->
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="dns-wire-title"></strong>
+      <span id="dns-status-badge" class="ls-badge mono"></span>
+    </div>
+    <div id="dns-layers" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="dns-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="dns-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="dns-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="dns-ev-sub"></div>
+      </div>
+      <button id="dns-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-3" id="dns-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (4 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    fwLabel: 'Restrictive firewall (blocks port 853)',
+    k1: 'Transport & port', k2: 'Query privacy on wire', k3: 'Firewall / blocking behavior',
+    wireTitle: 'What crosses the wire for "example.com"?',
+    badgeExp: 'VISIBLE', badgeHid: 'ENCRYPTED', badgeBlocked: 'BLOCKED', badgePass: 'ALLOWED',
+    modes: [
+      { id: 'plain', label: 'DNS (UDP/53)', port: 'UDP/TCP 53', privacy: 'None — full plaintext',
+        fwOff: { status: 'PASS', color: 'ls-badge-orange', text: 'Easy to spoof or log' },
+        fwOn:  { status: 'HIJACKED', color: 'ls-badge-ember', text: 'Intercepted / redirected' },
+        why: 'Classic DNS (RFC 1035) has zero encryption. Any ISP or Wi-Fi operator can read, log, or tamper with port 53 lookups.',
+        layers: [
+          { code: 'L4 · Transport', val: 'UDP/53 (plain datagram)', status: 'exp' },
+          { code: 'TLS Layer', val: 'None', status: 'exp' },
+          { code: 'DNS Payload', val: 'Query: A? example.com → 93.184.216.34', status: 'exp' }
+        ]
+      },
+      { id: 'dot', label: 'DoT (TCP/853)', port: 'TCP 853 (dedicated)', privacy: 'Encrypted via TLS',
+        fwOff: { status: 'PASS', color: 'ls-badge-teal', text: 'Clearly identified as DoT' },
+        fwOn:  { status: 'BLOCKED', color: 'ls-badge-ember', text: 'Port 853 dropped by rule' },
+        why: 'DoT (RFC 7858) encrypts the query with TLS, stopping eavesdropping — yet using dedicated port 853 makes it trivial for restrictive firewalls to block.',
+        layers: [
+          { code: 'L4 · Transport', val: 'TCP/853 (dedicated DNS-over-TLS port)', status: 'exp' },
+          { code: 'TLS Layer', val: 'TLS handshake + certificate verification', status: 'hid' },
+          { code: 'DNS Payload', val: '🔒 Encrypted DNS query & answer', status: 'hid' }
+        ]
+      },
+      { id: 'doh', label: 'DoH (HTTPS/443)', port: 'TCP/UDP 443 (shared)', privacy: 'Encrypted inside HTTPS',
+        fwOff: { status: 'PASS', color: 'ls-badge-teal', text: 'Blends with web traffic' },
+        fwOn:  { status: 'PASS*', color: 'ls-badge-cobalt', text: 'Port 443 stays open (IP block only)' },
+        why: 'DoH (RFC 8484) rides inside normal HTTPS traffic on port 443. It resists port-based blocking, though an ISP can still see the resolver IP and later TLS SNI.',
+        layers: [
+          { code: 'L4 · Transport', val: 'TCP/443 (same port as regular HTTPS)', status: 'exp' },
+          { code: 'TLS / HTTP Layer', val: 'HTTPS POST /dns-query (encrypted)', status: 'hid' },
+          { code: 'DNS Payload', val: '🔒 Binary DNS message inside HTTPS', status: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Classic DNS exposes every lookup', desc: 'Over UDP/53 (RFC 1035), your device asks for example.com in plaintext — readable and alterable by anyone on the path.', mode: 'plain', fw: false },
+      { title: 'DoT adds TLS on port 853', desc: 'RFC 7858 encrypts DNS queries with TLS so ISPs cannot read the domain name being resolved.', mode: 'dot', fw: false },
+      { title: 'The trade-off: port 853 is easy to block', desc: 'Flip on the restrictive firewall: dropping TCP/853 immediately blocks DoT without hurting normal web browsing.', mode: 'dot', fw: true },
+      { title: 'DoH blends into HTTPS port 443', desc: 'RFC 8484 carries DNS inside standard HTTPS traffic, keeping lookups working even when port 853 is blocked.', mode: 'doh', fw: true }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Protocol comparison grounded in IETF RFCs.',
+    evidence: [
+      { title: 'RFC 1035 · Classic DNS', color: 'var(--orange)', text: 'Original DNS specification transmitting unencrypted messages over UDP/TCP port 53.' },
+      { title: 'RFC 7858 · DNS over TLS', color: 'var(--cobalt)', text: 'Wraps DNS inside a dedicated TLS session on TCP port 853.' },
+      { title: 'RFC 8484 · DNS over HTTPS', color: 'var(--teal)', text: 'Sends DNS wireformat messages inside HTTPS requests on port 443.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (4 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    fwLabel: 'Tường lửa chặt (chặn cổng 853)',
+    k1: 'Giao vận & số cổng', k2: 'Quyền riêng tư truy vấn', k3: 'Hành vi với tường lửa / chặn',
+    wireTitle: 'Gói tin thực sự đi qua mạng khi hỏi "example.com"',
+    badgeExp: 'LỘ RÕ', badgeHid: 'MÃ HÓA', badgeBlocked: 'BỊ CHẶN', badgePass: 'CHO QUA',
+    modes: [
+      { id: 'plain', label: 'DNS (UDP/53)', port: 'UDP/TCP 53', privacy: 'Không — chữ rõ hoàn toàn',
+        fwOff: { status: 'CHO QUA', color: 'ls-badge-orange', text: 'Dễ đọc trộm / giả mạo' },
+        fwOn:  { status: 'BỊ CHẶN / SỬA', color: 'ls-badge-ember', text: 'Dễ bị chặn hoặc chuyển hướng' },
+        why: 'DNS truyền thống (RFC 1035) không mã hóa. Bất kỳ ISP hay mạng Wi-Fi nào đều có thể đọc, ghi log hoặc giả mạo phản hồi ở cổng 53.',
+        layers: [
+          { code: 'L4 · Transport', val: 'UDP/53 (gói chữ rõ)', status: 'exp' },
+          { code: 'Lớp TLS', val: 'Không có', status: 'exp' },
+          { code: 'DNS Payload', val: 'Query: A? example.com → 93.184.216.34', status: 'exp' }
+        ]
+      },
+      { id: 'dot', label: 'DoT (TCP/853)', port: 'TCP 853 (cổng riêng)', privacy: 'Mã hóa bằng TLS',
+        fwOff: { status: 'CHO QUA', color: 'ls-badge-teal', text: 'Dễ nhận diện là DoT' },
+        fwOn:  { status: 'BỊ CHẶN', color: 'ls-badge-ember', text: 'Bị chặn ngay theo cổng 853' },
+        why: 'DoT (RFC 7858) mã hóa nội dung DNS bằng TLS, chống nghe lén — nhưng vì dùng cổng riêng TCP 853 nên tường lửa chặn rất dễ mà không ảnh hưởng web.',
+        layers: [
+          { code: 'L4 · Transport', val: 'TCP/853 (cổng riêng của DoT)', status: 'exp' },
+          { code: 'Lớp TLS', val: 'Bắt tay TLS + kiểm tra chứng chỉ', status: 'hid' },
+          { code: 'DNS Payload', val: '🔒 Truy vấn & phản hồi DNS đã mã hóa', status: 'hid' }
+        ]
+      },
+      { id: 'doh', label: 'DoH (HTTPS/443)', port: 'TCP/UDP 443 (dùng chung)', privacy: 'Mã hóa trong HTTPS',
+        fwOff: { status: 'CHO QUA', color: 'ls-badge-teal', text: 'Hòa lẫn với lưu lượng web' },
+        fwOn:  { status: 'CHO QUA*', color: 'ls-badge-cobalt', text: 'Cổng 443 vẫn mở (chỉ chặn theo IP)' },
+        why: 'DoH (RFC 8484) chạy chung trong HTTPS cổng 443 nên khó chặn theo cổng. Tuy nhiên, ISP vẫn thấy IP của resolver và SNI của kết nối TLS kế tiếp (nếu chưa có ECH).',
+        layers: [
+          { code: 'L4 · Transport', val: 'TCP/443 (cùng cổng web HTTPS)', status: 'exp' },
+          { code: 'TLS / HTTP', val: 'HTTPS POST /dns-query (mã hóa)', status: 'hid' },
+          { code: 'DNS Payload', val: '🔒 Bản tin DNS nằm gọn trong HTTPS', status: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'DNS truyền thống lộ mọi tên miền', desc: 'Trên UDP/53 (RFC 1035), thiết bị hỏi example.com dạng chữ rõ — ai đứng giữa đường truyền cũng đọc hoặc sửa được.', mode: 'plain', fw: false },
+      { title: 'DoT thêm lớp TLS trên cổng 853', desc: 'RFC 7858 mã hóa truy vấn DNS bằng TLS để ISP không đọc được bạn đang tra cứu tên miền nào.', mode: 'dot', fw: false },
+      { title: 'Đánh đổi: cổng 853 rất dễ bị chặn', desc: 'Khi bật tường lửa chặt, chỉ cần chặn cổng TCP/853 là DoT ngừng hoạt động mà không làm hỏng lướt web thường.', mode: 'dot', fw: true },
+      { title: 'DoH hòa lẫn vào HTTPS cổng 443', desc: 'RFC 8484 đóng gói DNS vào HTTPS chuẩn nên vẫn vượt qua được mạng Wi-Fi hoặc tường lửa chặn cổng 853.', mode: 'doh', fw: true }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'So sánh giao thức dựa trên các RFC của IETF.',
+    evidence: [
+      { title: 'RFC 1035 · Classic DNS', color: 'var(--orange)', text: 'Đặc tả DNS gốc gửi bản tin không mã hóa qua UDP/TCP cổng 53.' },
+      { title: 'RFC 7858 · DNS over TLS', color: 'var(--cobalt)', text: 'Bọc DNS trong phiên TLS chuyên biệt trên cổng TCP 853.' },
+      { title: 'RFC 8484 · DNS over HTTPS', color: 'var(--teal)', text: 'Gửi bản tin DNS bên trong yêu cầu HTTPS trên cổng 443.' }
+    ]
+  };
+
+  const state = { mode: 'doh', fw: false, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('dns-tab-explore').textContent = T.tabExplore;
+  byId('dns-tab-studio').textContent = T.tabStudio;
+  byId('dns-btn-evidence').textContent = T.btnEvidence;
+  byId('dns-prev').textContent = T.btnPrev;
+  byId('dns-fw-toggle').textContent = T.fwLabel;
+  byId('dns-k1').textContent = T.k1;
+  byId('dns-k2').textContent = T.k2;
+  byId('dns-k3').textContent = T.k3;
+  byId('dns-wire-title').textContent = T.wireTitle;
+  byId('dns-ev-title').textContent = T.evTitle;
+  byId('dns-ev-sub').textContent = T.evSub;
+  byId('dns-ev-close').textContent = T.btnClose;
+
+  byId('dns-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="min-width:130px;font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('dns-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const outcome = state.fw ? m.fwOn : m.fwOff;
+    document.querySelectorAll('#dns-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('dns-fw-toggle').setAttribute('aria-pressed', String(state.fw));
+
+    byId('dns-v1').textContent = m.port;
+    byId('dns-v2').textContent = m.privacy;
+    byId('dns-v3').textContent = outcome.text;
+    const sb = byId('dns-status-badge');
+    sb.textContent = outcome.status;
+    sb.className = 'ls-badge mono ' + outcome.color;
+
+    byId('dns-layers').innerHTML = m.layers.map(l => {
+      const cls = l.status === 'exp' ? 'sim-layer-exp' : 'sim-layer-hid';
+      const bCls = l.status === 'exp' ? 'ls-badge-orange' : 'ls-badge-teal';
+      const bTxt = l.status === 'exp' ? T.badgeExp : T.badgeHid;
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${l.code}</div><div class="mono" style="font-size:13px;margin-top:2px;">${l.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${bTxt}</span></div>`;
+    }).join('');
+    byId('dns-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('dns-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('dns-step-title').textContent = s.title;
+    byId('dns-step-desc').textContent = s.desc;
+    byId('dns-prev').disabled = state.step === 0;
+    byId('dns-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('dns-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('dns-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.fw = T.steps[state.step].fw;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('dns-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('dns-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('dns-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('dns-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('dns-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('dns-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('dns-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('dns-fw-toggle').addEventListener('click', () => { state.fw = !state.fw; render(); });
+  byId('dns-btn-evidence').addEventListener('click', () => byId('dns-ev-panel').classList.toggle('hidden'));
+  byId('dns-ev-close').addEventListener('click', () => byId('dns-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#dns-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Classic DNS (RFC 1035) sends plaintext queries over UDP/TCP port 53 — exposing lookups to eavesdropping and spoofing.</li><li>DoT (RFC 7858) wraps DNS in TLS over dedicated TCP port 853 — encrypting queries while remaining easy to identify or block by port.</li><li>DoH (RFC 8484) encapsulates DNS inside HTTPS on port 443 — blending with ordinary web traffic, though subsequent TLS handshakes can still leak SNI.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Should I use DoT or DoH?</h3><p>Both protect DNS queries with TLS encryption. DoT (port 853) is clean for OS/router-level control and network visibility, whereas DoH (port 443) survives restrictive Wi-Fi networks that block port 853.</p></article><article class="ls-faq-item"><h3>Does DoH or DoT replace a VPN?</h3><p>No. DoH and DoT only encrypt the DNS lookup step. Destination IPs, plaintext TLS SNI (without ECH), and packet timing still remain visible to on-path observers.</p></article><article class="ls-faq-item"><h3>Why do ISPs and enterprise admins pay close attention to DoH?</h3><p>Because DoH shares port 443 with normal web traffic, applications can bypass local DNS resolvers used for malware filtering, parental controls, or traffic telemetry.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc1035" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 1035</strong></a> — Domain Names — Implementation and Specification</li><li><a href="https://datatracker.ietf.org/doc/html/rfc7858" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 7858</strong></a> — Specification for DNS over Transport Layer Security (DoT)</li><li><a href="https://datatracker.ietf.org/doc/html/rfc8484" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 8484</strong></a> — DNS Queries over HTTPS (DoH)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: Visibility and blocking behavior reflect standard protocol semantics (RFC 1035, RFC 7858, RFC 8484). Real-world outcomes vary by firewall and resolver configuration.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
