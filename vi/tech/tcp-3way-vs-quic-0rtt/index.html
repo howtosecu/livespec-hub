@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>So sánh bắt tay TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan số vòng RTT trước khi gửi byte dữ liệu đầu tiên giữa TCP + TLS 1.3, QUIC 1-RTT và QUIC 0-RTT — kèm rủi ro Replay Attack của dữ liệu sớm." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="So sánh bắt tay TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan số vòng RTT trước khi gửi byte dữ liệu đầu tiên giữa TCP + TLS 1.3, QUIC 1-RTT và QUIC 0-RTT — kèm rủi ro Replay Attack của dữ liệu sớm." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/tcp-3way-vs-quic-0rtt.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"TCP 3-Way Handshake vs QUIC 1-RTT & 0-RTT khác gì nhau?","description":"Khám phá trực quan số vòng RTT trước khi gửi byte dữ liệu đầu tiên giữa TCP + TLS 1.3, QUIC 1-RTT và QUIC 0-RTT — kèm rủi ro Replay Attack của dữ liệu sớm.","inLanguage":"vi","dateModified":"2026-12-29","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Tại sao dữ liệu 0-RTT có rủi ro Replay Attack?","acceptedAnswer":{"@type":"Answer","text":"Vì dữ liệu sớm được gửi trước khi máy chủ kịp xác nhận độ tươi mới (freshness) của kết nối, kẻ đứng giữa có thể bắt lại gói đó và phát lại. Chỉ nên dùng 0-RTT cho yêu cầu idempotent như GET."}},{"@type":"Question","name":"Nếu máy chủ cách xa 50 ms RTT thì tiết kiệm được bao nhiêu?","acceptedAnswer":{"@type":"Answer","text":"Giảm từ 2-RTT (100 ms) xuống 1-RTT (50 ms) giúp phản hồi đầu tiên nhanh hơn một nửa ở bước thiết lập kết nối; ở 0-RTT dữ liệu ứng dụng đi ngay lập tức."}},{"@type":"Question","name":"QUIC 0-RTT có dùng được cho lần truy cập đầu tiên không?","acceptedAnswer":{"@type":"Answer","text":"Không. 0-RTT yêu cầu client và server đã chia sẻ khóa phiên (PSK / session ticket) từ một lần kết nối trước đó."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 phút tương tác</span></div>
+      <h1>TCP 3-Way Handshake vs QUIC 1-RTT &amp; 0-RTT khác gì nhau?</h1>
+      <p class="ls-lead">Với TCP + TLS 1.3, trình duyệt phải hoàn tất bắt tay TCP trước rồi mới bắt tay TLS (tối thiểu 2-RTT). QUIC tích hợp TLS 1.3 ngay vào tầng giao vận để chỉ cần 1-RTT (kết nối mới) hoặc 0-RTT (kết nối lại) — nhưng 0-RTT đánh đổi bằng rủi ro Replay.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="tq-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="tq-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="tq-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="tq-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="tq-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="tq-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="tq-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="tq-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="tq-prev" class="sim-btn-ghost"></button>
+        <button id="tq-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="tq-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="tq-mode-group"></div>
+      <span id="tq-rtt-badge" class="ls-badge mono ls-badge-cobalt"></span>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="tq-k1"></div><div class="sim-readout-v mono" id="tq-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="tq-k2"></div><div class="sim-readout-v mono" id="tq-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="tq-k3"></div><div class="sim-readout-v" id="tq-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="tq-seq-title"></strong>
+    <div id="tq-lanes" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="tq-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="tq-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="tq-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="tq-ev-sub"></div>
+      </div>
+      <button id="tq-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-3" id="tq-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Round trips before first HTTP byte', k2: 'Simulated wait (50 ms/RTT)', k3: 'Replay attack exposure',
+    seqTitle: 'Handshake sequence (Client ↔ Server)',
+    modes: [
+      { id: 'tcp', label: 'TCP + TLS 1.3', rtt: '2-RTT', wait: '~100 ms', replay: 'Protected (fresh handshake)', bCls: 'ls-badge-orange',
+        why: 'TCP (RFC 9293) and TLS 1.3 (RFC 8446) execute sequentially: the client waits for SYN-ACK before even starting TLS ClientHello.',
+        msgs: [
+          { step: 'RTT 1', dir: 'C → S', txt: 'TCP SYN', tag: 'TRANSPORT', st: 'exp' },
+          { step: 'RTT 1', dir: 'S → C', txt: 'TCP SYN-ACK', tag: 'TRANSPORT', st: 'exp' },
+          { step: 'RTT 2', dir: 'C → S', txt: 'ACK + TLS ClientHello (key_share)', tag: 'TLS 1.3', st: 'skip' },
+          { step: 'RTT 2', dir: 'S → C', txt: 'TLS ServerHello + Encrypted Cert', tag: 'ENCRYPTED', st: 'hid' },
+          { step: 'After 2-RTT', dir: 'C → S', txt: 'First HTTP Request', tag: 'DATA', st: 'hid' }
+        ]
+      },
+      { id: 'quic1', label: 'QUIC 1-RTT (new)', rtt: '1-RTT', wait: '~50 ms', replay: 'Protected (fresh handshake)', bCls: 'ls-badge-teal',
+        why: 'QUIC (RFC 9001) embeds TLS 1.3 right inside the initial UDP packet, cutting connection setup in half for brand-new connections.',
+        msgs: [
+          { step: 'RTT 1', dir: 'C → S', txt: 'QUIC Initial + TLS ClientHello', tag: 'QUIC+TLS', st: 'skip' },
+          { step: 'RTT 1', dir: 'S → C', txt: 'QUIC Handshake + ServerHello + Cert', tag: 'ENCRYPTED', st: 'hid' },
+          { step: 'After 1-RTT', dir: 'C → S', txt: 'First HTTP/3 Request', tag: 'DATA', st: 'hid' }
+        ]
+      },
+      { id: 'quic0', label: 'QUIC 0-RTT (resumed)', rtt: '0-RTT', wait: '~0 ms wait', replay: 'Risk! Idempotent GET only', bCls: 'ls-badge-gold',
+        why: 'With a cached PSK/session ticket from a prior visit, QUIC 0-RTT sends early HTTP data immediately — but attackers can replay that first packet if it triggers side effects.',
+        msgs: [
+          { step: 'RTT 0', dir: 'C → S', txt: 'Initial + PSK + 🔒 Early HTTP GET', tag: '0-RTT EARLY', st: 'skip' },
+          { step: 'RTT 1', dir: 'S → C', txt: 'Handshake Complete + HTTP Response', tag: 'CONFIRMED', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'TCP + TLS 1.3 needs 2-RTT', desc: 'Transport and encryption happen one after another, taking 100 ms at a 50 ms RTT before the first HTTP request leaves.', mode: 'tcp' },
+      { title: 'QUIC 1-RTT merges both handshakes', desc: 'RFC 9001 sends TLS 1.3 inside the first QUIC packet, halving setup latency to 50 ms.', mode: 'quic1' },
+      { title: 'QUIC 0-RTT trades replay safety for speed', desc: 'Returning clients send encrypted early data immediately — safe only for idempotent requests like GET.', mode: 'quic0' }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Handshake specifications from IETF RFCs.',
+    evidence: [
+      { title: 'RFC 9293 · TCP', color: 'var(--orange)', text: 'Defines the classic 3-way SYN / SYN-ACK / ACK handshake.' },
+      { title: 'RFC 8446 · TLS 1.3', color: 'var(--cobalt)', text: '1-RTT cryptographic handshake and optional PSK 0-RTT mode.' },
+      { title: 'RFC 9001 · QUIC-TLS', color: 'var(--teal)', text: 'Integrates TLS 1.3 directly into QUIC for 1-RTT / 0-RTT setup.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Số vòng trước khi gửi HTTP', k2: 'Thời gian chờ (giả định 50 ms/RTT)', k3: 'Rủi ro Replay Attack',
+    seqTitle: 'Trình tự bắt tay (Client ↔ Server)',
+    modes: [
+      { id: 'tcp', label: 'TCP + TLS 1.3', rtt: '2-RTT', wait: '~100 ms', replay: 'An toàn (handshake tươi)', bCls: 'ls-badge-orange',
+        why: 'TCP (RFC 9293) và TLS 1.3 (RFC 8446) chạy nối tiếp nhau: client phải chờ xong SYN-ACK mới bắt đầu gửi ClientHello.',
+        msgs: [
+          { step: 'RTT 1', dir: 'C → S', txt: 'TCP SYN', tag: 'GIAO VẬN', st: 'exp' },
+          { step: 'RTT 1', dir: 'S → C', txt: 'TCP SYN-ACK', tag: 'GIAO VẬN', st: 'exp' },
+          { step: 'RTT 2', dir: 'C → S', txt: 'ACK + TLS ClientHello (key_share)', tag: 'TLS 1.3', st: 'skip' },
+          { step: 'RTT 2', dir: 'S → C', txt: 'TLS ServerHello + Chứng chỉ mã hóa', tag: 'MÃ HÓA', st: 'hid' },
+          { step: 'Sau 2-RTT', dir: 'C → S', txt: 'HTTP Request đầu tiên', tag: 'DATA', st: 'hid' }
+        ]
+      },
+      { id: 'quic1', label: 'QUIC 1-RTT (mới)', rtt: '1-RTT', wait: '~50 ms', replay: 'An toàn (handshake tươi)', bCls: 'ls-badge-teal',
+        why: 'QUIC (RFC 9001) nhúng trực tiếp TLS 1.3 vào gói UDP đầu tiên, giảm một nửa thời gian thiết lập cho kết nối mới.',
+        msgs: [
+          { step: 'RTT 1', dir: 'C → S', txt: 'QUIC Initial + TLS ClientHello', tag: 'QUIC+TLS', st: 'skip' },
+          { step: 'RTT 1', dir: 'S → C', txt: 'QUIC Handshake + ServerHello + Cert', tag: 'MÃ HÓA', st: 'hid' },
+          { step: 'Sau 1-RTT', dir: 'C → S', txt: 'HTTP/3 Request đầu tiên', tag: 'DATA', st: 'hid' }
+        ]
+      },
+      { id: 'quic0', label: 'QUIC 0-RTT (quay lại)', rtt: '0-RTT', wait: '~0 ms chờ', replay: 'Có rủi ro! Chỉ dùng cho GET', bCls: 'ls-badge-gold',
+        why: 'Khi có sẵn PSK/session ticket từ lần trước, QUIC 0-RTT gửi dữ liệu sớm ngay trong gói đầu — nhưng có nguy cơ Replay nên chỉ nên dùng cho thao tác idempotent (GET).',
+        msgs: [
+          { step: 'RTT 0', dir: 'C → S', txt: 'Initial + PSK + 🔒 Early HTTP GET', tag: '0-RTT SỚM', st: 'skip' },
+          { step: 'RTT 1', dir: 'S → C', txt: 'Xác nhận Handshake + Phản hồi HTTP', tag: 'HOÀN TẤT', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'TCP + TLS 1.3 tốn 2-RTT', desc: 'Giao vận và mã hóa xếp nối tiếp nhau, mất khoảng 100 ms (ở RTT 50 ms) trước khi gửi request đầu.', mode: 'tcp' },
+      { title: 'QUIC 1-RTT gộp cả hai bắt tay', desc: 'RFC 9001 gửi TLS 1.3 ngay trong gói QUIC đầu tiên, giảm độ trễ thiết lập xuống còn 50 ms.', mode: 'quic1' },
+      { title: 'QUIC 0-RTT đánh đổi rủi ro Replay', desc: 'Kết nối lại gửi dữ liệu mã hóa ngay lập tức — chỉ an toàn với thao tác không tạo tác dụng phụ (idempotent).', mode: 'quic0' }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả bắt tay từ IETF RFC.',
+    evidence: [
+      { title: 'RFC 9293 · TCP', color: 'var(--orange)', text: 'Đặc tả bắt tay 3 bước SYN / SYN-ACK / ACK kinh điển.' },
+      { title: 'RFC 8446 · TLS 1.3', color: 'var(--cobalt)', text: 'Bắt tay mã hóa 1-RTT và chế độ PSK 0-RTT tùy chọn.' },
+      { title: 'RFC 9001 · QUIC-TLS', color: 'var(--teal)', text: 'Tích hợp trực tiếp TLS 1.3 vào QUIC để đạt 1-RTT / 0-RTT.' }
+    ]
+  };
+
+  const state = { mode: 'quic1', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('tq-tab-explore').textContent = T.tabExplore;
+  byId('tq-tab-studio').textContent = T.tabStudio;
+  byId('tq-btn-evidence').textContent = T.btnEvidence;
+  byId('tq-prev').textContent = T.btnPrev;
+  byId('tq-k1').textContent = T.k1;
+  byId('tq-k2').textContent = T.k2;
+  byId('tq-k3').textContent = T.k3;
+  byId('tq-seq-title').textContent = T.seqTitle;
+  byId('tq-ev-title').textContent = T.evTitle;
+  byId('tq-ev-sub').textContent = T.evSub;
+  byId('tq-ev-close').textContent = T.btnClose;
+
+  byId('tq-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('tq-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#tq-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const rb = byId('tq-rtt-badge'); rb.textContent = m.rtt; rb.className = 'ls-badge mono ' + m.bCls;
+    byId('tq-v1').textContent = m.rtt;
+    byId('tq-v2').textContent = m.wait;
+    byId('tq-v3').textContent = m.replay;
+
+    byId('tq-lanes').innerHTML = m.msgs.map(msg => {
+      const cls = msg.st === 'hid' ? 'sim-layer-hid' : (msg.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = msg.st === 'hid' ? 'ls-badge-teal' : (msg.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-orange');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:11px;font-weight:700;color:var(--muted);">${msg.step} · ${msg.dir}</div><div class="mono" style="font-size:13px;font-weight:600;margin-top:2px;">${msg.txt}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${msg.tag}</span></div>`;
+    }).join('');
+    byId('tq-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('tq-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('tq-step-title').textContent = s.title;
+    byId('tq-step-desc').textContent = s.desc;
+    byId('tq-prev').disabled = state.step === 0;
+    byId('tq-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('tq-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('tq-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('tq-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('tq-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('tq-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('tq-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('tq-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('tq-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('tq-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('tq-btn-evidence').addEventListener('click', () => byId('tq-ev-panel').classList.toggle('hidden'));
+  byId('tq-ev-close').addEventListener('click', () => byId('tq-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#tq-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>TCP (RFC 9293) + TLS 1.3 (RFC 8446) xếp nối tiếp nhau: tốn 1-RTT cho SYN/SYN-ACK và thêm 1-RTT cho ClientHello/ServerHello trước khi gửi HTTP request.</li><li>QUIC (RFC 9001) gộp bắt tay giao vận và TLS 1.3 làm một nên chỉ mất 1-RTT cho kết nối mới.</li><li>Với phiên đã từng kết nối (PSK), QUIC 0-RTT gửi dữ liệu sớm ngay trong gói đầu tiên — nhưng không an toàn cho thao tác không idempotent vì có thể bị tấn công Replay.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về QUIC 1-RTT và 0-RTT</h2>
+      <article class="ls-faq-item"><h3>Tại sao dữ liệu 0-RTT có rủi ro Replay Attack?</h3><p>Vì dữ liệu sớm được gửi trước khi máy chủ kịp xác nhận độ tươi mới (freshness) của kết nối, kẻ đứng giữa có thể bắt lại gói đó và phát lại. Chỉ nên dùng 0-RTT cho yêu cầu idempotent như GET.</p></article><article class="ls-faq-item"><h3>Nếu máy chủ cách xa 50 ms RTT thì tiết kiệm được bao nhiêu?</h3><p>Giảm từ 2-RTT (100 ms) xuống 1-RTT (50 ms) giúp phản hồi đầu tiên nhanh hơn một nửa ở bước thiết lập kết nối; ở 0-RTT dữ liệu ứng dụng đi ngay lập tức.</p></article><article class="ls-faq-item"><h3>QUIC 0-RTT có dùng được cho lần truy cập đầu tiên không?</h3><p>Không. 0-RTT yêu cầu client và server đã chia sẻ khóa phiên (PSK / session ticket) từ một lần kết nối trước đó.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9293" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9293</strong></a> — Transmission Control Protocol (TCP)</li><li><a href="https://datatracker.ietf.org/doc/html/rfc8446" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 8446</strong></a> — TLS 1.3 Protocol</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9001" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9001</strong></a> — Using TLS to Secure QUIC</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: Mốc ms được minh họa với giả định 1-RTT = 50 ms để dễ so sánh số vòng trao đổi theo RFC 9293, RFC 8446 và RFC 9001.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Bài liên quan cùng chủ đề</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan Forward Proxy và Reverse Proxy theo RFC 9110: đứng về phía ai, ẩn IP của bên nào, xử lý TLS, cân bằng tải và header Forwarded ra sao.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC) khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan HTTP/1.1, HTTP/2 (TCP) và HTTP/3 (QUIC/UDP): bật thử tình huống mất 1 gói tin để thấy rõ Head-of-Line Blocking và cách QUIC tách luồng độc lập.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: chọn cách real-time nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Short Polling, Server-Sent Events (SSE) và WebSocket (RFC 6455): hướng dữ liệu, overhead HTTP, tự kết nối lại và ứng dụng thực tế.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

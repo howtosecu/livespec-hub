@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polling vs SSE vs WebSocket Explained Interactively — LiveSpec</title>
+  <meta name="description" content="Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/websocket-vs-sse-polling/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/websocket-vs-sse-polling/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/websocket-vs-sse-polling/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="Polling vs SSE vs WebSocket Explained Interactively — LiveSpec" />
+  <meta property="og:description" content="Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/websocket-vs-sse-polling/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/websocket-vs-sse-polling.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?","description":"Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases.","inLanguage":"en","dateModified":"2026-12-29","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/websocket-vs-sse-polling/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why do most LLM streaming UIs pick SSE over WebSocket?","acceptedAnswer":{"@type":"Answer","text":"The browser sends one prompt and receives a one-way stream of tokens. SSE rides over standard HTTP/HTTPS, works cleanly through proxies/CDNs, and auto-reconnects natively."}},{"@type":"Question","name":"Can SSE send raw binary payloads?","acceptedAnswer":{"@type":"Answer","text":"Not natively — SSE uses UTF-8 text (`text/event-stream`). Choose WebSocket (RFC 6455) for bidirectional binary frames."}},{"@type":"Question","name":"How does a WebSocket connection start?","acceptedAnswer":{"@type":"Answer","text":"Under RFC 6455, it begins as a standard HTTP request with `Upgrade: websocket`. Once the server responds with `101 Switching Protocols`, both sides exchange bidirectional WebSocket frames."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 min interactive</span></div>
+      <h1>Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h1>
+      <p class="ls-lead">Not every real-time feature needs a WebSocket. Switch between Polling, SSE (EventSource), and WebSocket below to compare directionality, header overhead, and operational trade-offs.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="ws-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="ws-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="ws-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="ws-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="ws-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="ws-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="ws-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="ws-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="ws-prev" class="sim-btn-ghost"></button>
+        <button id="ws-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="ws-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="ws-mode-group"></div>
+      <span id="ws-dir-badge" class="ls-badge mono"></span>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="ws-k1"></div><div class="sim-readout-v mono" id="ws-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="ws-k2"></div><div class="sim-readout-v" id="ws-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="ws-k3"></div><div class="sim-readout-v" id="ws-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="ws-flow-title"></strong>
+    <div id="ws-lanes" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="ws-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="ws-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="ws-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="ws-ev-sub"></div>
+      </div>
+      <button id="ws-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-3" id="ws-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'Spec Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Direction', k2: 'Auto-reconnect', k3: 'Best fit',
+    flowTitle: 'Wire pattern & overhead',
+    modes: [
+      { id: 'poll', label: 'Short Polling', badge: 'REQ / RES', bCls: 'ls-badge-orange',
+        dir: 'Client asks repeatedly', reconnect: 'N/A (stateless GET)', fit: 'Simple dashboards, rare updates',
+        why: 'Every few seconds the client opens or reuses HTTP to ask for updates — simple to cache and scale, yet wasteful when nothing changes.',
+        rows: [
+          { code: 't = 0s · C → S', txt: 'GET /status → 200 (no change)', tag: 'OVERHEAD', st: 'exp' },
+          { code: 't = 3s · C → S', txt: 'GET /status → 200 (no change)', tag: 'OVERHEAD', st: 'exp' },
+          { code: 't = 6s · C → S', txt: 'GET /status → 200 (new event!)', tag: 'DELAYED', st: 'skip' }
+        ]
+      },
+      { id: 'sse', label: 'SSE (EventSource)', badge: '1-WAY STREAM', bCls: 'ls-badge-cobalt',
+        dir: 'Server → Client only', reconnect: 'Built-in (Last-Event-ID)', fit: 'LLM streaming, alerts, live logs',
+        why: 'SSE keeps a single HTTP response open (`text/event-stream`). It traverses proxies smoothly and automatically reconnects with `Last-Event-ID`.',
+        rows: [
+          { code: 'Open · C → S', txt: 'GET /events (Accept: text/event-stream)', tag: 'HTTP', st: 'skip' },
+          { code: 'Stream · S → C', txt: 'data: token_1\\n\\n', tag: 'PUSH', st: 'hid' },
+          { code: 'Stream · S → C', txt: 'data: token_2\\n\\n', tag: 'PUSH', st: 'hid' }
+        ]
+      },
+      { id: 'ws', label: 'WebSocket (RFC 6455)', badge: 'FULL-DUPLEX', bCls: 'ls-badge-teal',
+        dir: 'Client ↔ Server (2-way)', reconnect: 'Manual / app logic', fit: 'Chat, multiplayer, collaboration',
+        why: 'WebSocket upgrades an HTTP handshake (`101 Switching Protocols`) into a persistent bidirectional frame channel supporting text and binary data.',
+        rows: [
+          { code: 'Upgrade · C ↔ S', txt: 'HTTP Upgrade: websocket → 101', tag: 'HANDSHAKE', st: 'skip' },
+          { code: 'Frame · C → S', txt: 'Binary / JSON frame (low overhead)', tag: '2-WAY', st: 'hid' },
+          { code: 'Frame · S → C', txt: 'Instant push without HTTP headers', tag: '2-WAY', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Polling trades simplicity for wasted requests', desc: 'Repeated GET calls return empty responses when nothing changes — easy to deploy, noisy at high frequency.', mode: 'poll' },
+      { title: 'SSE excels at Server → Client streams', desc: 'LLM token outputs and live notifications ride cleanly over standard HTTP with automatic reconnect.', mode: 'sse' },
+      { title: 'WebSocket unlocks true 2-way low latency', desc: 'After one HTTP Upgrade, both client and server push text or binary frames simultaneously.', mode: 'ws' }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Real-time transport specifications.',
+    evidence: [
+      { title: 'RFC 9110 · HTTP', color: 'var(--orange)', text: 'Standard request/response semantics used by short and long polling.' },
+      { title: 'WHATWG SSE', color: 'var(--cobalt)', text: 'EventSource specification for UTF-8 `text/event-stream` push.' },
+      { title: 'RFC 6455 · WebSocket', color: 'var(--teal)', text: 'Full-duplex frame protocol upgraded from HTTP/1.1 (`101`).' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng chuẩn',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Hướng truyền dữ liệu', k2: 'Tự động kết nối lại', k3: 'Phù hợp nhất cho',
+    flowTitle: 'Cơ chế truyền trên mạng & chi phí',
+    modes: [
+      { id: 'poll', label: 'Short Polling', badge: 'REQ / RES', bCls: 'ls-badge-orange',
+        dir: 'Client hỏi lặp lại', reconnect: 'Không cần (GET stateless)', fit: 'Dashboard đơn giản, ít đổi',
+        why: 'Cứ vài giây client lại gửi GET hỏi dữ liệu mới — cực dễ làm và cache, nhưng tốn nhiều request rỗng khi không có thay đổi.',
+        rows: [
+          { code: 't = 0s · C → S', txt: 'GET /status → 200 (chưa có gì mới)', tag: 'DƯ THỪA', st: 'exp' },
+          { code: 't = 3s · C → S', txt: 'GET /status → 200 (chưa có gì mới)', tag: 'DƯ THỪA', st: 'exp' },
+          { code: 't = 6s · C → S', txt: 'GET /status → 200 (có sự kiện mới!)', tag: 'TRỄ', st: 'skip' }
+        ]
+      },
+      { id: 'sse', label: 'SSE (EventSource)', badge: '1 CHIỀU STREAM', bCls: 'ls-badge-cobalt',
+        dir: 'Chỉ Server → Client', reconnect: 'Có sẵn (Last-Event-ID)', fit: 'Stream LLM, thông báo, log',
+        why: 'SSE giữ mở một phản hồi HTTP (`text/event-stream`). Đi qua reverse proxy rất mượt và trình duyệt tự reconnect kèm `Last-Event-ID`.',
+        rows: [
+          { code: 'Mở · C → S', txt: 'GET /events (Accept: text/event-stream)', tag: 'HTTP', st: 'skip' },
+          { code: 'Stream · S → C', txt: 'data: token_1\\n\\n', tag: 'PUSH', st: 'hid' },
+          { code: 'Stream · S → C', txt: 'data: token_2\\n\\n', tag: 'PUSH', st: 'hid' }
+        ]
+      },
+      { id: 'ws', label: 'WebSocket (RFC 6455)', badge: '2 CHIỀU FULL-DUPLEX', bCls: 'ls-badge-teal',
+        dir: 'Client ↔ Server (2 chiều)', reconnect: 'Tự viết ở tầng app', fit: 'Chat, game, cộng tác realtime',
+        why: 'WebSocket nâng cấp từ bắt tay HTTP (`101 Switching Protocols`) thành kênh khung 2 chiều liên tục, hỗ trợ cả text lẫn binary.',
+        rows: [
+          { code: 'Upgrade · C ↔ S', txt: 'HTTP Upgrade: websocket → 101', tag: 'BẮT TAY', st: 'skip' },
+          { code: 'Frame · C → S', txt: 'Khung Binary / JSON (header rất nhẹ)', tag: '2 CHIỀU', st: 'hid' },
+          { code: 'Frame · S → C', txt: 'Đẩy tức thời không tốn header HTTP', tag: '2 CHIỀU', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Polling đơn giản nhưng tốn request rỗng', desc: 'Các lệnh GET lặp lại liên tục gây overhead khi dữ liệu ít thay đổi.', mode: 'poll' },
+      { title: 'SSE lý tưởng cho luồng 1 chiều Server → Client', desc: 'Streaming token AI và thông báo chạy mượt trên HTTP chuẩn kèm tự reconnect.', mode: 'sse' },
+      { title: 'WebSocket dành cho tương tác 2 chiều tức thời', desc: 'Sau 1 lần nâng cấp HTTP, cả hai phía cùng đẩy text hoặc binary đồng thời.', mode: 'ws' }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả giao tiếp thời gian thực.',
+    evidence: [
+      { title: 'RFC 9110 · HTTP', color: 'var(--orange)', text: 'Ngữ nghĩa request/response chuẩn cho short/long polling.' },
+      { title: 'WHATWG SSE', color: 'var(--cobalt)', text: 'Đặc tả EventSource cho luồng UTF-8 `text/event-stream`.' },
+      { title: 'RFC 6455 · WebSocket', color: 'var(--teal)', text: 'Giao thức khung 2 chiều nâng cấp từ HTTP/1.1 (`101`).' }
+    ]
+  };
+
+  const state = { mode: 'sse', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('ws-tab-explore').textContent = T.tabExplore;
+  byId('ws-tab-studio').textContent = T.tabStudio;
+  byId('ws-btn-evidence').textContent = T.btnEvidence;
+  byId('ws-prev').textContent = T.btnPrev;
+  byId('ws-k1').textContent = T.k1;
+  byId('ws-k2').textContent = T.k2;
+  byId('ws-k3').textContent = T.k3;
+  byId('ws-flow-title').textContent = T.flowTitle;
+  byId('ws-ev-title').textContent = T.evTitle;
+  byId('ws-ev-sub').textContent = T.evSub;
+  byId('ws-ev-close').textContent = T.btnClose;
+
+  byId('ws-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('ws-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#ws-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const db = byId('ws-dir-badge'); db.textContent = m.badge; db.className = 'ls-badge mono ' + m.bCls;
+    byId('ws-v1').textContent = m.dir;
+    byId('ws-v2').textContent = m.reconnect;
+    byId('ws-v3').textContent = m.fit;
+
+    byId('ws-lanes').innerHTML = m.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-orange');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:11px;font-weight:700;color:var(--muted);">${r.code}</div><div class="mono" style="font-size:13px;font-weight:600;margin-top:2px;">${r.txt}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('ws-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('ws-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('ws-step-title').textContent = s.title;
+    byId('ws-step-desc').textContent = s.desc;
+    byId('ws-prev').disabled = state.step === 0;
+    byId('ws-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('ws-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('ws-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('ws-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('ws-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('ws-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('ws-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('ws-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('ws-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('ws-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('ws-btn-evidence').addEventListener('click', () => byId('ws-ev-panel').classList.toggle('hidden'));
+  byId('ws-ev-close').addEventListener('click', () => byId('ws-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#ws-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Polling (RFC 9110) is simplest to deploy but wastes repeated HTTP requests when nothing has changed.</li><li>SSE (WHATWG EventSource) streams one-way Server → Client over standard HTTP with built-in auto-reconnect — ideal for LLM token streaming, alerts, and logs.</li><li>WebSocket (RFC 6455) upgrades to a full-duplex bidirectional socket — best for chat, multiplayer apps, and collaborative editors.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Why do most LLM streaming UIs pick SSE over WebSocket?</h3><p>The browser sends one prompt and receives a one-way stream of tokens. SSE rides over standard HTTP/HTTPS, works cleanly through proxies/CDNs, and auto-reconnects natively.</p></article><article class="ls-faq-item"><h3>Can SSE send raw binary payloads?</h3><p>Not natively — SSE uses UTF-8 text (`text/event-stream`). Choose WebSocket (RFC 6455) for bidirectional binary frames.</p></article><article class="ls-faq-item"><h3>How does a WebSocket connection start?</h3><p>Under RFC 6455, it begins as a standard HTTP request with `Upgrade: websocket`. Once the server responds with `101 Switching Protocols`, both sides exchange bidirectional WebSocket frames.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc6455" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 6455</strong></a> — The WebSocket Protocol</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9110" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — HTTP Semantics</li><li><a href="https://html.spec.whatwg.org/multipage/server-sent-events.html" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>WHATWG SSE</strong></a> — Server-Sent Events (EventSource)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: Comparisons reflect standard specifications in RFC 9110 (HTTP), WHATWG EventSource (SSE), and RFC 6455 (WebSocket). Real concurrency depends on reverse proxy limits.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare round trips before the first application byte across TCP + TLS 1.3, QUIC 1-RTT, and QUIC 0-RTT — including early-data replay risks.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
