@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTTP/2 vs HTTP/3 (QUIC) &amp; Head-of-Line Blocking Explained — LiveSpec</title>
+  <meta name="description" content="Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/http2-vs-http3-quic/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/http2-vs-http3-quic/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/http2-vs-http3-quic/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="HTTP/2 vs HTTP/3 (QUIC) &amp; Head-of-Line Blocking Explained — LiveSpec" />
+  <meta property="og:description" content="Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/http2-vs-http3-quic/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/http2-vs-http3-quic.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?","description":"Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.","inLanguage":"en","dateModified":"2026-12-29","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/http2-vs-http3-quic/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why does HTTP/3 use UDP instead of TCP?","acceptedAnswer":{"@type":"Answer","text":"TCP enforces strict in-order byte delivery across the entire connection, forcing later packets to wait when one is lost. QUIC (RFC 9000) builds independent per-stream reliability on top of UDP."}},{"@type":"Question","name":"Is HTTP/3 always faster than HTTP/2?","acceptedAnswer":{"@type":"Answer","text":"On clean, lossless wired links, both perform similarly after handshake. HTTP/3 shines most on lossy Wi-Fi and mobile networks (4G/5G) and during connection migration."}},{"@type":"Question","name":"Is encryption mandatory in HTTP/3?","acceptedAnswer":{"@type":"Answer","text":"Yes. QUIC integrates TLS 1.3 directly into its transport handshake (RFC 9001), so HTTP/3 has no unencrypted cleartext mode."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/http2-vs-http3-quic/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 min interactive</span></div>
+      <h1>HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h1>
+      <p class="ls-lead">HTTP/2 multiplexes many requests over a single TCP connection, beating HTTP/1.1 — yet a single dropped TCP packet stalls every other stream (head-of-line blocking). HTTP/3 moves to QUIC over UDP so streams stay truly independent.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="hq-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="hq-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="hq-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="hq-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="hq-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="hq-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="hq-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="hq-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="hq-prev" class="sim-btn-ghost"></button>
+        <button id="hq-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="hq-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Selector + Packet loss toggle -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="hq-mode-group"></div>
+      <button id="hq-loss-toggle" class="sim-choice accent-orange" aria-pressed="true" style="font-weight:700;"></button>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="hq-k1"></div><div class="sim-readout-v mono" id="hq-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="hq-k2"></div><div class="sim-readout-v" id="hq-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="hq-k3"></div><div class="sim-readout-v mono" id="hq-v3"></div></div>
+    </div>
+  </section>
+
+  <!-- Stream Delivery Lanes -->
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="hq-lanes-title"></strong>
+      <span id="hq-hol-badge" class="ls-badge mono"></span>
+    </div>
+    <div id="hq-lanes" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="hq-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="hq-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="hq-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="hq-ev-sub"></div>
+      </div>
+      <button id="hq-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="hq-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    lossToggle: 'Drop 1 packet on Stream A (loss)',
+    k1: 'Transport protocol', k2: 'Multiplexing', k3: 'Streams stalled by 1 drop',
+    lanesTitle: 'Delivery state for 3 concurrent requests (Stream A, B, C)',
+    holYes: 'HOL BLOCKING', holNo: 'NO HOL BLOCKING',
+    modes: [
+      { id: 'h1', label: 'HTTP/1.1 (RFC 9112)', transport: 'TCP (sequential)', mux: 'No (1 req / conn)',
+        noLoss: { stalled: '0 / 3', hol: false, why: 'Without packet loss, HTTP/1.1 delivers requests one after another on a single connection (browsers open multiple connections to compensate).',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Delivered first on TCP socket', tag: 'DELIVERED', st: 'hid' },
+            { name: 'Stream B · app.js', detail: 'Waits for A to finish (sequential)', tag: 'QUEUED', st: 'skip' },
+            { name: 'Stream C · hero.webp', detail: 'Waits for B to finish', tag: 'QUEUED', st: 'skip' }
+          ]
+        },
+        loss: { stalled: '3 / 3 (app-level)', hol: true, why: 'A dropped packet on Stream A stalls the entire HTTP/1.1 queue until Stream A finishes retransmitting.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Packet lost — TCP retransmitting', tag: 'STALLED', st: 'exp' },
+            { name: 'Stream B · app.js', detail: 'Blocked behind Stream A', tag: 'BLOCKED', st: 'exp' },
+            { name: 'Stream C · hero.webp', detail: 'Blocked behind Stream A & B', tag: 'BLOCKED', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'h2', label: 'HTTP/2 (RFC 9113)', transport: 'TCP (1 shared conn)', mux: 'Yes (shared TCP stream)',
+        noLoss: { stalled: '0 / 3', hol: false, why: 'When no packets drop, HTTP/2 interleaves frames from A, B, and C cleanly inside one TCP connection.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Frames arrive interleaved on TCP', tag: 'DELIVERED', st: 'hid' },
+            { name: 'Stream B · app.js', detail: 'Frames arrive interleaved on TCP', tag: 'DELIVERED', st: 'hid' },
+            { name: 'Stream C · hero.webp', detail: 'Frames arrive interleaved on TCP', tag: 'DELIVERED', st: 'hid' }
+          ]
+        },
+        loss: { stalled: '3 / 3 (TCP HOL)', hol: true, why: 'Because TCP enforces one strict ordered byte stream, losing a single packet from Stream A holds back B and C in the OS receive buffer until A recovers.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Packet lost — waiting for TCP retransmit', tag: 'STALLED', st: 'exp' },
+            { name: 'Stream B · app.js', detail: 'Arrived, but HELD by TCP behind A!', tag: 'TCP BLOCKED', st: 'exp' },
+            { name: 'Stream C · hero.webp', detail: 'Arrived, but HELD by TCP behind A!', tag: 'TCP BLOCKED', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'h3', label: 'HTTP/3 · QUIC (RFC 9114)', transport: 'QUIC over UDP (TLS 1.3)', mux: 'Yes (independent streams)',
+        noLoss: { stalled: '0 / 3', hol: false, why: 'HTTP/3 delivers A, B, and C concurrently over QUIC/UDP with built-in TLS 1.3 encryption.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Independent QUIC stream', tag: 'DELIVERED', st: 'hid' },
+            { name: 'Stream B · app.js', detail: 'Independent QUIC stream', tag: 'DELIVERED', st: 'hid' },
+            { name: 'Stream C · hero.webp', detail: 'Independent QUIC stream', tag: 'DELIVERED', st: 'hid' }
+          ]
+        },
+        loss: { stalled: '1 / 3 (isolated)', hol: false, why: 'QUIC handles reliability per stream over UDP (RFC 9000). Dropping a packet on Stream A only stalls A — Streams B and C are delivered right away!',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Packet lost — QUIC retransmits Stream A only', tag: 'STALLED', st: 'exp' },
+            { name: 'Stream B · app.js', detail: 'Unaffected! Delivered immediately to app', tag: 'DELIVERED', st: 'hid' },
+            { name: 'Stream C · hero.webp', detail: 'Unaffected! Delivered immediately to app', tag: 'DELIVERED', st: 'hid' }
+          ]
+        }
+      }
+    ],
+    steps: [
+      { title: 'HTTP/1.1 queues requests sequentially', desc: 'On a single connection, Stream B and C must wait until Stream A finishes — causing application-level blocking.', mode: 'h1', loss: true },
+      { title: 'HTTP/2 still stalls on TCP packet loss', desc: 'HTTP/2 multiplexes frames, but TCP holds B and C in the buffer when just one packet from Stream A drops.', mode: 'h2', loss: true },
+      { title: 'HTTP/3 (QUIC) isolates packet loss', desc: 'Switch to HTTP/3: Stream A retransmits alone while Stream B and C reach the app immediately.', mode: 'h3', loss: true }
+    ],
+    evTitle: 'Primary Standards', evSub: 'HTTP transport semantics defined in IETF RFCs.',
+    evidence: [
+      { title: 'RFC 9112 · HTTP/1.1', color: 'var(--orange)', text: 'Defines sequential message syntax over persistent TCP connections.' },
+      { title: 'RFC 9113 · HTTP/2', color: 'var(--cobalt)', text: 'Introduces binary framing and stream multiplexing over a single TCP connection.' },
+      { title: 'RFC 9114 · HTTP/3', color: 'var(--teal)', text: 'Maps HTTP semantics onto QUIC streams to eliminate transport head-of-line blocking.' },
+      { title: 'RFC 9000 · QUIC', color: 'var(--teal)', text: 'UDP-based multiplexed secure transport with per-stream loss recovery.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    lossToggle: 'Giả lập mất 1 gói tin ở Stream A',
+    k1: 'Giao thức giao vận', k2: 'Ghép luồng (Multiplexing)', k3: 'Số luồng bị nghẽn do 1 gói rớt',
+    lanesTitle: 'Trạng thái 3 request chạy song song (Stream A, B, C)',
+    holYes: 'BỊ HOL BLOCKING', holNo: 'KHÔNG HOL BLOCKING',
+    modes: [
+      { id: 'h1', label: 'HTTP/1.1 (RFC 9112)', transport: 'TCP (tuần tự)', mux: 'Không (1 req / kết nối)',
+        noLoss: { stalled: '0 / 3', hol: false, why: 'Khi mạng sạch, HTTP/1.1 xử lý tuần tự từng request trên một kết nối TCP (trình duyệt phải mở nhiều kết nối song song).',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Giao trước trên socket TCP', tag: 'ĐÃ ĐẾN', st: 'hid' },
+            { name: 'Stream B · app.js', detail: 'Xếp hàng chờ A xong', tag: 'CHỜ', st: 'skip' },
+            { name: 'Stream C · hero.webp', detail: 'Xếp hàng chờ B xong', tag: 'CHỜ', st: 'skip' }
+          ]
+        },
+        loss: { stalled: '3 / 3 (tầng ứng dụng)', hol: true, why: 'Mất 1 gói tin ở Stream A sẽ làm kẹt cả hàng đợi HTTP/1.1 cho tới khi A truyền lại xong.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Mất gói — đang chờ TCP gửi lại', tag: 'BỊ DỪNG', st: 'exp' },
+            { name: 'Stream B · app.js', detail: 'Bị chặn phía sau Stream A', tag: 'BỊ NGHẼN', st: 'exp' },
+            { name: 'Stream C · hero.webp', detail: 'Bị chặn phía sau A & B', tag: 'BỊ NGHẼN', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'h2', label: 'HTTP/2 (RFC 9113)', transport: 'TCP (1 kết nối chung)', mux: 'Có (chung luồng TCP)',
+        noLoss: { stalled: '0 / 3', hol: false, why: 'Khi không mất gói, HTTP/2 xen kẽ frame của A, B và C rất mượt trên cùng 1 kết nối TCP.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Các frame đến xen kẽ trên TCP', tag: 'ĐÃ ĐẾN', st: 'hid' },
+            { name: 'Stream B · app.js', detail: 'Các frame đến xen kẽ trên TCP', tag: 'ĐÃ ĐẾN', st: 'hid' },
+            { name: 'Stream C · hero.webp', detail: 'Các frame đến xen kẽ trên TCP', tag: 'ĐÃ ĐẾN', st: 'hid' }
+          ]
+        },
+        loss: { stalled: '3 / 3 (TCP HOL)', hol: true, why: 'Vì TCP bắt buộc giao dữ liệu đúng thứ tự trên toàn bộ byte stream, mất 1 gói của Stream A khiến B và C đã tới nơi vẫn bị giữ kẹt trong bộ đệm TCP!',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Mất gói — chờ TCP gửi lại', tag: 'BỊ DỪNG', st: 'exp' },
+            { name: 'Stream B · app.js', detail: 'Đã tới nhưng bị TCP GIỮ LẠI sau A!', tag: 'TCP KẸT', st: 'exp' },
+            { name: 'Stream C · hero.webp', detail: 'Đã tới nhưng bị TCP GIỮ LẠI sau A!', tag: 'TCP KẸT', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'h3', label: 'HTTP/3 · QUIC (RFC 9114)', transport: 'QUIC trên UDP (TLS 1.3)', mux: 'Có (luồng độc lập)',
+        noLoss: { stalled: '0 / 3', hol: false, why: 'HTTP/3 truyền song song A, B, C qua QUIC/UDP với mã hóa TLS 1.3 tích hợp sẵn.',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Luồng QUIC độc lập', tag: 'ĐÃ ĐẾN', st: 'hid' },
+            { name: 'Stream B · app.js', detail: 'Luồng QUIC độc lập', tag: 'ĐÃ ĐẾN', st: 'hid' },
+            { name: 'Stream C · hero.webp', detail: 'Luồng QUIC độc lập', tag: 'ĐÃ ĐẾN', st: 'hid' }
+          ]
+        },
+        loss: { stalled: '1 / 3 (cô lập)', hol: false, why: 'QUIC quản lý độ tin cậy riêng cho từng stream trên UDP (RFC 9000). Mất gói ở Stream A chỉ ảnh hưởng A — Stream B và C vẫn giao thẳng cho ứng dụng!',
+          rows: [
+            { name: 'Stream A · index.html', detail: 'Mất gói — QUIC chỉ gửi lại riêng A', tag: 'BỊ DỪNG', st: 'exp' },
+            { name: 'Stream B · app.js', detail: 'Không bị ảnh hưởng! Giao ngay cho app', tag: 'ĐÃ ĐẾN', st: 'hid' },
+            { name: 'Stream C · hero.webp', detail: 'Không bị ảnh hưởng! Giao ngay cho app', tag: 'ĐÃ ĐẾN', st: 'hid' }
+          ]
+        }
+      }
+    ],
+    steps: [
+      { title: 'HTTP/1.1 xếp hàng tuần tự', desc: 'Trên cùng 1 kết nối, Stream B và C phải đứng chờ Stream A xong mới tới lượt.', mode: 'h1', loss: true },
+      { title: 'HTTP/2 vẫn bị kẹt khi mất gói TCP', desc: 'HTTP/2 ghép nhiều stream, nhưng mất 1 gói ở Stream A làm TCP giữ luôn B và C trong bộ đệm.', mode: 'h2', loss: true },
+      { title: 'HTTP/3 (QUIC) cô lập lỗi mất gói', desc: 'Chuyển sang HTTP/3: chỉ Stream A gửi lại, còn Stream B và C vẫn về đích ngay lập tức.', mode: 'h3', loss: true }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả giao vận HTTP theo IETF RFC.',
+    evidence: [
+      { title: 'RFC 9112 · HTTP/1.1', color: 'var(--orange)', text: 'Định nghĩa cú pháp bản tin tuần tự trên kết nối TCP bền vững.' },
+      { title: 'RFC 9113 · HTTP/2', color: 'var(--cobalt)', text: 'Đưa binary framing và ghép luồng (multiplexing) lên một kết nối TCP duy nhất.' },
+      { title: 'RFC 9114 · HTTP/3', color: 'var(--teal)', text: 'Ánh xạ ngữ nghĩa HTTP sang các stream QUIC để loại bỏ nghẽn chéo HOL.' },
+      { title: 'RFC 9000 · QUIC', color: 'var(--teal)', text: 'Giao vận đa luồng bảo mật chạy trên UDP với cơ chế khôi phục mất gói theo từng stream.' }
+    ]
+  };
+
+  const state = { mode: 'h2', loss: true, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('hq-tab-explore').textContent = T.tabExplore;
+  byId('hq-tab-studio').textContent = T.tabStudio;
+  byId('hq-btn-evidence').textContent = T.btnEvidence;
+  byId('hq-prev').textContent = T.btnPrev;
+  byId('hq-loss-toggle').textContent = T.lossToggle;
+  byId('hq-k1').textContent = T.k1;
+  byId('hq-k2').textContent = T.k2;
+  byId('hq-k3').textContent = T.k3;
+  byId('hq-lanes-title').textContent = T.lanesTitle;
+  byId('hq-ev-title').textContent = T.evTitle;
+  byId('hq-ev-sub').textContent = T.evSub;
+  byId('hq-ev-close').textContent = T.btnClose;
+
+  byId('hq-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('hq-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const out = state.loss ? m.loss : m.noLoss;
+    document.querySelectorAll('#hq-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('hq-loss-toggle').setAttribute('aria-pressed', String(state.loss));
+
+    byId('hq-v1').textContent = m.transport;
+    byId('hq-v2').textContent = m.mux;
+    byId('hq-v3').textContent = out.stalled;
+    const hb = byId('hq-hol-badge');
+    hb.textContent = out.hol ? T.holYes : T.holNo;
+    hb.className = 'ls-badge mono ' + (out.hol ? 'ls-badge-ember' : 'ls-badge-teal');
+
+    byId('hq-lanes').innerHTML = out.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-ember');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:13px;font-weight:700;">${r.name}</div><div style="font-size:12px;color:var(--muted);margin-top:2px;">${r.detail}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('hq-explain').textContent = out.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('hq-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('hq-step-title').textContent = s.title;
+    byId('hq-step-desc').textContent = s.desc;
+    byId('hq-prev').disabled = state.step === 0;
+    byId('hq-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('hq-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('hq-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.loss = T.steps[state.step].loss;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('hq-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('hq-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('hq-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('hq-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('hq-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('hq-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('hq-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('hq-loss-toggle').addEventListener('click', () => { state.loss = !state.loss; render(); });
+  byId('hq-btn-evidence').addEventListener('click', () => byId('hq-ev-panel').classList.toggle('hidden'));
+  byId('hq-ev-close').addEventListener('click', () => byId('hq-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#hq-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>HTTP/1.1 (RFC 9112) suffers application-layer blocking: one request per connection forces browsers to open multiple TCP sockets.</li><li>HTTP/2 (RFC 9113) multiplexes streams over one TCP connection, yet a single lost packet stalls all streams at the TCP layer.</li><li>HTTP/3 (RFC 9114) runs on QUIC over UDP (RFC 9000): dropping a packet on Stream A only stalls Stream A while B and C finish normally.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Why does HTTP/3 use UDP instead of TCP?</h3><p>TCP enforces strict in-order byte delivery across the entire connection, forcing later packets to wait when one is lost. QUIC (RFC 9000) builds independent per-stream reliability on top of UDP.</p></article><article class="ls-faq-item"><h3>Is HTTP/3 always faster than HTTP/2?</h3><p>On clean, lossless wired links, both perform similarly after handshake. HTTP/3 shines most on lossy Wi-Fi and mobile networks (4G/5G) and during connection migration.</p></article><article class="ls-faq-item"><h3>Is encryption mandatory in HTTP/3?</h3><p>Yes. QUIC integrates TLS 1.3 directly into its transport handshake (RFC 9001), so HTTP/3 has no unencrypted cleartext mode.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9112" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9112</strong></a> — HTTP/1.1 — Message Syntax and Routing</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9113" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9113</strong></a> — HTTP/2</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9114" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9114</strong></a> — HTTP/3</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9000" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9000</strong></a> — QUIC: A UDP-Based Multiplexed and Secure Transport</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: Stream A/B/C states illustrate protocol-level head-of-line blocking semantics defined by TCP/HTTP/2 (RFC 9113) and QUIC (RFC 9000), not synthetic speed benchmarks.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
