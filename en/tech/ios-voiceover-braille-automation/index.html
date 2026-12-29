@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iOS AI Agent Automation with Pico + VoiceOver Braille — LiveSpec</title>
+  <meta name="description" content="Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/ios-voiceover-braille-automation/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/ios-voiceover-braille-automation/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/ios-voiceover-braille-automation/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="iOS AI Agent Automation with Pico + VoiceOver Braille — LiveSpec" />
+  <meta property="og:description" content="Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/ios-voiceover-braille-automation/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/ios-voiceover-braille-automation.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"How AI Agents Drive Physical iPhones via VoiceOver & Braille","description":"Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates.","inLanguage":"en","dateModified":"2026-12-29","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/ios-voiceover-braille-automation/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is this VoiceOver the same as TTS video voiceover?","acceptedAnswer":{"@type":"Answer","text":"No. On iOS, VoiceOver is the Accessibility screen reader that supports external Braille displays under Settings → Accessibility → VoiceOver → Braille."}},{"@type":"Question","name":"Why combine Braille feedback instead of screenshot OCR alone?","acceptedAnswer":{"@type":"Answer","text":"OCR is one-way and can misread small labels or icons. A Braille display interface provides a native two-way channel: structured input in and live screen-state updates out."}},{"@type":"Question","name":"Does this approach require jailbreaking the iPhone?","acceptedAnswer":{"@type":"Answer","text":"No. It relies on standard built-in iOS Accessibility features: VoiceOver Braille display support and AssistiveTouch HID pointers."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/ios-voiceover-braille-automation/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 min interactive</span></div>
+      <h1>How AI Agents Drive Physical iPhones via VoiceOver &amp; Braille</h1>
+      <p class="ls-lead">Instead of jailbreaking or maintaining Xcode/WebDriverAgent signing, niw/MobileAutomation uses a Raspberry Pi Pico acting as a standard iOS Braille display (via VoiceOver) alongside an HID pointer (AssistiveTouch) — giving AI agents both structured input and live screen-state feedback.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="vo-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="vo-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="vo-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="vo-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="vo-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="vo-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="vo-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="vo-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="vo-prev" class="sim-btn-ghost"></button>
+        <button id="vo-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="vo-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <!-- Approach Selector + Diagram -->
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="vo-mode-group"></div>
+      <span id="vo-dir-badge" class="ls-badge mono"></span>
+    </div>
+
+    <div class="sim-svg-wrap">
+      <svg viewBox="0 0 860 190" class="sim-svg" role="img" aria-label="AI Agent to iPhone VoiceOver Braille architecture">
+        <defs>
+          <marker id="vo-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"></path></marker>
+          <marker id="vo-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0d9488"></path></marker>
+          <marker id="vo-arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e05a1e"></path></marker>
+        </defs>
+
+        <!-- Forward arrow (Host -> Bridge -> iPhone) -->
+        <path id="vo-fwd-1" d="M 192 78 L 326 78" fill="none" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#vo-arr-blue)"></path>
+        <path id="vo-fwd-2" d="M 526 78 L 664 78" fill="none" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#vo-arr-blue)"></path>
+        <text id="vo-fwd-lbl" x="595" y="66" text-anchor="middle" fill="#2563eb" font-size="11" font-weight="700" class="mono">INPUT</text>
+
+        <!-- Return stream arrow (iPhone -> Bridge -> Host) -->
+        <path id="vo-ret-2" d="M 664 122 L 526 122" fill="none" stroke="#0d9488" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#vo-arr-teal)"></path>
+        <path id="vo-ret-1" d="M 326 122 L 192 122" fill="none" stroke="#0d9488" stroke-width="3" stroke-dasharray="6 6" class="flow-active" marker-end="url(#vo-arr-teal)"></path>
+        <text id="vo-ret-lbl" x="595" y="142" text-anchor="middle" fill="#0d9488" font-size="11" font-weight="700" class="mono">STATE STREAM</text>
+
+        <!-- Node 1: Host / AI Agent -->
+        <g transform="translate(36, 48)">
+          <rect width="154" height="100" rx="14" fill="var(--bg)" stroke="#9b9991" stroke-width="1.5"></rect>
+          <text x="77" y="34" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="700" class="mono">HOST</text>
+          <text x="77" y="58" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">AI Agent</text>
+          <text id="vo-host-sub" x="77" y="79" text-anchor="middle" fill="var(--muted)" font-size="11"></text>
+        </g>
+
+        <!-- Node 2: Bridge (Pico / WDA / Vision) -->
+        <g transform="translate(328, 42)">
+          <rect id="vo-mid-frame" width="196" height="112" rx="14" fill="var(--bg)" stroke="#0d9488" stroke-width="2"></rect>
+          <text id="vo-mid-tag" x="98" y="28" text-anchor="middle" fill="#0d9488" font-size="11" font-weight="700" class="mono">HARDWARE BRIDGE</text>
+          <text id="vo-mid-name" x="98" y="56" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">Pico (RP2040)</text>
+          <text id="vo-mid-sub1" x="98" y="78" text-anchor="middle" fill="var(--muted)" font-size="11" class="mono">Braille Display + HID</text>
+          <text id="vo-mid-sub2" x="98" y="96" text-anchor="middle" fill="var(--muted)" font-size="11"></text>
+        </g>
+
+        <!-- Node 3: Physical iPhone -->
+        <g transform="translate(666, 36)">
+          <rect width="156" height="124" rx="18" fill="var(--bg)" stroke="#9b9991" stroke-width="1.5"></rect>
+          <rect x="52" y="10" width="52" height="6" rx="3" fill="#9b9991" fill-opacity="0.45"></rect>
+          <text x="78" y="42" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">iPhone (iOS)</text>
+          <text id="vo-ios-1" x="78" y="66" text-anchor="middle" fill="#0d9488" font-size="11" font-weight="700" class="mono">VoiceOver → Braille</text>
+          <text id="vo-ios-2" x="78" y="86" text-anchor="middle" fill="#2563eb" font-size="11" font-weight="700" class="mono">AssistiveTouch HID</text>
+          <text id="vo-ios-3" x="78" y="106" text-anchor="middle" fill="var(--muted)" font-size="11"></text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="vo-k1"></div><div class="sim-readout-v" id="vo-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="vo-k2"></div><div class="sim-readout-v" id="vo-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="vo-k3"></div><div class="sim-readout-v" id="vo-v3"></div></div>
+    </div>
+  </section>
+
+  <!-- Channel Details -->
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="vo-chan-title"></strong>
+    <div id="vo-layers" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="vo-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="vo-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="vo-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="vo-ev-sub"></div>
+      </div>
+      <button id="vo-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="vo-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'Source Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Screen feedback', k2: 'Requires Xcode / Jailbreak?', k3: 'Control input',
+    chanTitle: 'Active communication channels',
+    modes: [
+      { id: 'braille', label: 'Pico + VoiceOver Braille', badge: '2-WAY ACCESSIBILITY', bCls: 'ls-badge-teal',
+        midTag: 'HARDWARE BRIDGE', midName: 'Pico (RP2040)', midSub1: 'Braille Display + HID', midSub2: 'USB / Bluetooth link',
+        midColor: '#0d9488', hostSub: 'Reads state & acts', ios1: 'VoiceOver → Braille', ios2: 'AssistiveTouch HID', ios3: 'No jailbreak',
+        fwdLbl: 'BRAILLE / HID', retLbl: 'STATE STREAM', retOn: true,
+        feedback: 'Live Braille state stream', setup: 'No (built-in Accessibility)', input: 'Braille keys + HID pointer',
+        why: 'In niw/MobileAutomation, iOS treats the Pico controller as a standard Braille display. It accepts Braille inputs while streaming live screen-state updates back to the host, paired with AssistiveTouch for pointer control.',
+        rows: [
+          { code: 'Input · Braille', val: 'Structured Braille navigation & text entry', tag: 'IN', st: 'hid' },
+          { code: 'Output · VoiceOver', val: 'Live screen-state & focus updates streamed back', tag: 'OUT STREAM', st: 'hid' },
+          { code: 'Pointer · HID', val: 'AssistiveTouch mouse/pointer taps on screen', tag: 'HID', st: 'skip' }
+        ]
+      },
+      { id: 'ocr', label: 'Screenshot + OCR only', badge: '1-WAY GUESSING', bCls: 'ls-badge-orange',
+        midTag: 'VISION PIPELINE', midName: 'Camera / Capture', midSub1: 'Frame grab + OCR', midSub2: 'Pixel coordinates only',
+        midColor: '#e05a1e', hostSub: 'Parses pixels', ios1: 'No semantic stream', ios2: 'Blind coordinate tap', ios3: 'No Accessibility API',
+        fwdLbl: 'BLIND TAP', retLbl: 'NO STATE STREAM', retOn: false,
+        feedback: 'Pixels only (OCR guess)', setup: 'No', input: 'Raw X/Y coordinate taps',
+        why: 'Pure vision pipelines infer UI elements from screenshots. Small text, animations, or icon-only buttons easily cause brittle mistakes without semantic focus feedback.',
+        rows: [
+          { code: 'Observation', val: 'Screenshot pixels → OCR / VLM guess', tag: 'FRAGILE', st: 'exp' },
+          { code: 'Input', val: 'Blind tap at estimated (x, y)', tag: '1-WAY', st: 'skip' }
+        ]
+      },
+      { id: 'wda', label: 'Appium / WDA', badge: 'DEV SIGNING', bCls: 'ls-badge-cobalt',
+        midTag: 'SOFTWARE RUNNER', midName: 'WebDriverAgent', midSub1: 'XCTest runner app', midSub2: 'Mac + signing needed',
+        midColor: '#2563eb', hostSub: 'HTTP commands', ios1: 'XCTest Accessibility', ios2: 'Synthetic gestures', ios3: 'Provisioning profile',
+        fwdLbl: 'HTTP ACTION', retLbl: 'DOM / XML TREE', retOn: true,
+        feedback: 'Accessibility tree via XCTest', setup: 'Yes (Xcode + signing)', input: 'WDA synthetic gestures',
+        why: 'Traditional iOS automation (Appium/WDA) gives rich Accessibility trees, yet requires installing and signing a WebDriverAgent runner via Xcode.',
+        rows: [
+          { code: 'Runner', val: 'Xcode-signed XCTest app on device', tag: 'SIGNING', st: 'skip' },
+          { code: 'Feedback', val: 'Full UI hierarchy XML via HTTP', tag: '2-WAY', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Why OCR-only automation is brittle', desc: 'Without semantic state feedback, an AI agent must guess buttons and text purely from raw screenshot pixels.', mode: 'ocr' },
+      { title: 'WDA works but needs Xcode signing', desc: 'Appium / WebDriverAgent exposes the Accessibility tree, at the cost of developer provisioning and runner maintenance.', mode: 'wda' },
+      { title: 'Pico + VoiceOver Braille closes the loop', desc: 'niw/MobileAutomation turns a Pico into a Braille display — receiving inputs and streaming live screen state back with no jailbreak.', mode: 'braille' }
+    ],
+    evTitle: 'Sources & References', evSub: 'Grounded in public documentation for niw/MobileAutomation and iOS Accessibility.',
+    evidence: [
+      { title: 'niw/MobileAutomation', color: 'var(--teal)', text: 'Experimental open-source project using a Pico controller, VoiceOver Braille display, and AssistiveTouch to automate physical iOS devices with AI agents.' },
+      { title: 'Apple VoiceOver Braille', color: 'var(--cobalt)', text: 'Built-in iOS Accessibility feature (Settings → Accessibility → VoiceOver → Braille) supporting external Braille displays for input and readout.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Nguồn dẫn chứng',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Phản hồi trạng thái màn hình', k2: 'Cần Xcode / Jailbreak?', k3: 'Kênh điều khiển đầu vào',
+    chanTitle: 'Các kênh giao tiếp đang hoạt động',
+    modes: [
+      { id: 'braille', label: 'Pico + VoiceOver Braille', badge: '2 CHIỀU TRỢ NĂNG', bCls: 'ls-badge-teal',
+        midTag: 'CẦU NỐI PHẦN CỨNG', midName: 'Pico (RP2040)', midSub1: 'Braille Display + HID', midSub2: 'USB / Bluetooth',
+        midColor: '#0d9488', hostSub: 'Đọc trạng thái & hành động', ios1: 'VoiceOver → Braille', ios2: 'AssistiveTouch HID', ios3: 'Không cần jailbreak',
+        fwdLbl: 'BRAILLE / HID', retLbl: 'STREAM TRẠNG THÁI', retOn: true,
+        feedback: 'Stream trạng thái Braille trực tiếp', setup: 'Không (tính năng iOS sẵn có)', input: 'Phím Braille + chuột HID',
+        why: 'Trong niw/MobileAutomation, iOS nhận Pico như một màn hình Braille chuẩn: vừa nhận đầu vào Braille vừa phát trực tuyến cập nhật trạng thái màn hình về host, kết hợp AssistiveTouch để chạm bằng con trỏ HID.',
+        rows: [
+          { code: 'Đầu vào · Braille', val: 'Lệnh điều hướng & nhập chữ chuẩn Braille', tag: 'VÀO', st: 'hid' },
+          { code: 'Đầu ra · VoiceOver', val: 'Phát trực tuyến trạng thái focus & text về máy khách', tag: 'STREAM RA', st: 'hid' },
+          { code: 'Con trỏ · HID', val: 'AssistiveTouch mô phỏng thao tác chuột/chạm', tag: 'HID', st: 'skip' }
+        ]
+      },
+      { id: 'ocr', label: 'Chỉ chụp màn hình OCR', badge: '1 CHIỀU ĐOÁN ẢNH', bCls: 'ls-badge-orange',
+        midTag: 'LUỒNG THỊ GIÁC', midName: 'Camera / Capture', midSub1: 'Chụp khung + OCR', midSub2: 'Chỉ có tọa độ pixel',
+        midColor: '#e05a1e', hostSub: 'Đoán từ ảnh', ios1: 'Không có ngữ nghĩa', ios2: 'Chạm tọa độ mù', ios3: 'Không dùng Accessibility',
+        fwdLbl: 'CHẠM MÙ X/Y', retLbl: 'KHÔNG STREAM STATE', retOn: false,
+        feedback: 'Chỉ ảnh pixel (đoán OCR)', setup: 'Không', input: 'Chạm tọa độ X/Y thô',
+        why: 'Nếu chỉ dùng OCR/ảnh chụp, AI agent phải đoán nút bấm từ pixel nên dễ lệch với chữ nhỏ, icon không nhãn hoặc animation.',
+        rows: [
+          { code: 'Quan sát', val: 'Ảnh màn hình → OCR / VLM suy đoán', tag: 'DỄ LỆCH', st: 'exp' },
+          { code: 'Đầu vào', val: 'Chạm mù vào tọa độ (x, y) ước lượng', tag: '1 CHIỀU', st: 'skip' }
+        ]
+      },
+      { id: 'wda', label: 'Appium / WDA', badge: 'CẦN KÝ XCODE', bCls: 'ls-badge-cobalt',
+        midTag: 'RUNNER PHẦN MỀM', midName: 'WebDriverAgent', midSub1: 'Ứng dụng XCTest', midSub2: 'Cần Mac + chứng chỉ ký',
+        midColor: '#2563eb', hostSub: 'Gửi lệnh HTTP', ios1: 'XCTest Accessibility', ios2: 'Cử chỉ giả lập', ios3: 'Provisioning profile',
+        fwdLbl: 'LỆNH HTTP', retLbl: 'CÂY XML / DOM', retOn: true,
+        feedback: 'Cây Accessibility qua XCTest', setup: 'Có (Xcode + signing)', input: 'Cử chỉ giả lập qua WDA',
+        why: 'Cách truyền thống (Appium/WDA) đọc được cây giao diện rất đầy đủ nhưng đòi hỏi cài đặt và ký runner WebDriverAgent bằng Xcode.',
+        rows: [
+          { code: 'Runner', val: 'Ứng dụng XCTest ký bằng Xcode trên iPhone', tag: 'SIGNING', st: 'skip' },
+          { code: 'Phản hồi', val: 'Cây phân cấp UI dạng XML qua HTTP', tag: '2 CHIỀU', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Chỉ dùng OCR dễ sai và thiếu phản hồi', desc: 'Không có kênh trạng thái ngữ nghĩa, AI Agent phải đoán toàn bộ từ pixel ảnh chụp màn hình.', mode: 'ocr' },
+      { title: 'Appium / WDA mạnh nhưng phải ký Xcode', desc: 'Truy cập được cây Accessibility nhưng tốn công thiết lập signing và duy trì runner trên iOS.', mode: 'wda' },
+      { title: 'Pico + VoiceOver Braille khép kín vòng lặp', desc: 'niw/MobileAutomation dùng tính năng Trợ năng có sẵn của iOS để vừa nhận lệnh Braille vừa stream trạng thái màn hình về host.', mode: 'braille' }
+    ],
+    evTitle: 'Nguồn dẫn chứng', evSub: 'Tổng hợp từ tài liệu công khai của niw/MobileAutomation và Apple iOS Accessibility.',
+    evidence: [
+      { title: 'niw/MobileAutomation', color: 'var(--teal)', text: 'Dự án mã nguồn mở thực nghiệm dùng bộ điều khiển Pico, VoiceOver Braille display và AssistiveTouch để tự động hóa iPhone vật lý bằng AI Agent.' },
+      { title: 'Apple VoiceOver Braille', color: 'var(--cobalt)', text: 'Tính năng Trợ năng sẵn có trên iOS (Cài đặt → Trợ năng → VoiceOver → Braille) hỗ trợ kết nối màn hình Braille để nhập và đọc trạng thái.' }
+    ]
+  };
+
+  const state = { mode: 'braille', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('vo-tab-explore').textContent = T.tabExplore;
+  byId('vo-tab-studio').textContent = T.tabStudio;
+  byId('vo-btn-evidence').textContent = T.btnEvidence;
+  byId('vo-prev').textContent = T.btnPrev;
+  byId('vo-k1').textContent = T.k1;
+  byId('vo-k2').textContent = T.k2;
+  byId('vo-k3').textContent = T.k3;
+  byId('vo-chan-title').textContent = T.chanTitle;
+  byId('vo-ev-title').textContent = T.evTitle;
+  byId('vo-ev-sub').textContent = T.evSub;
+  byId('vo-ev-close').textContent = T.btnClose;
+
+  byId('vo-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('vo-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#vo-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const db = byId('vo-dir-badge'); db.textContent = m.badge; db.className = 'ls-badge mono ' + m.bCls;
+
+    byId('vo-mid-frame').setAttribute('stroke', m.midColor);
+    byId('vo-mid-tag').setAttribute('fill', m.midColor);
+    byId('vo-mid-tag').textContent = m.midTag;
+    byId('vo-mid-name').textContent = m.midName;
+    byId('vo-mid-sub1').textContent = m.midSub1;
+    byId('vo-mid-sub2').textContent = m.midSub2;
+    byId('vo-host-sub').textContent = m.hostSub;
+    byId('vo-ios-1').textContent = m.ios1;
+    byId('vo-ios-2').textContent = m.ios2;
+    byId('vo-ios-3').textContent = m.ios3;
+    byId('vo-fwd-lbl').textContent = m.fwdLbl;
+    byId('vo-ret-lbl').textContent = m.retLbl;
+    byId('vo-ret-1').setAttribute('opacity', m.retOn ? '1' : '0.18');
+    byId('vo-ret-2').setAttribute('opacity', m.retOn ? '1' : '0.18');
+    byId('vo-ret-lbl').setAttribute('fill', m.retOn ? '#0d9488' : '#ef4444');
+
+    byId('vo-v1').textContent = m.feedback;
+    byId('vo-v2').textContent = m.setup;
+    byId('vo-v3').textContent = m.input;
+
+    byId('vo-layers').innerHTML = m.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-orange');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${r.code}</div><div style="font-size:13px;margin-top:2px;">${r.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('vo-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('vo-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('vo-step-title').textContent = s.title;
+    byId('vo-step-desc').textContent = s.desc;
+    byId('vo-prev').disabled = state.step === 0;
+    byId('vo-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('vo-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('vo-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('vo-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('vo-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('vo-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('vo-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('vo-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('vo-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('vo-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('vo-btn-evidence').addEventListener('click', () => byId('vo-ev-panel').classList.toggle('hidden'));
+  byId('vo-ev-close').addEventListener('click', () => byId('vo-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#vo-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>iOS VoiceOver is the built-in Accessibility screen reader — distinct from video TTS voiceover narration.</li><li>iOS recognizes the Pico (RP2040) controller as a Braille display: accepting Braille inputs while streaming screen-state updates back to the host.</li><li>Pairing Braille with AssistiveTouch (HID mouse/pointer) gives AI agents both semantic feedback and precise pointer control on real hardware.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Is this VoiceOver the same as TTS video voiceover?</h3><p>No. On iOS, VoiceOver is the Accessibility screen reader that supports external Braille displays under Settings → Accessibility → VoiceOver → Braille.</p></article><article class="ls-faq-item"><h3>Why combine Braille feedback instead of screenshot OCR alone?</h3><p>OCR is one-way and can misread small labels or icons. A Braille display interface provides a native two-way channel: structured input in and live screen-state updates out.</p></article><article class="ls-faq-item"><h3>Does this approach require jailbreaking the iPhone?</h3><p>No. It relies on standard built-in iOS Accessibility features: VoiceOver Braille display support and AssistiveTouch HID pointers.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://github.com/niw/MobileAutomation" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>niw/MobileAutomation</strong></a> — GitHub Repository — AI agent automation on physical iOS devices via Pico, VoiceOver Braille &amp; AssistiveTouch</li><li><a href="https://support.apple.com/guide/iphone/use-a-braille-display-iph07d6d5f1c/ios" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>Apple VoiceOver</strong></a> — iOS Accessibility — VoiceOver &amp; Braille Display Support</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: This conceptual diagram summarizes the publicly documented architecture of the experimental niw/MobileAutomation project. Actual behavior depends on iOS version and Pico firmware.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare round trips before the first application byte across TCP + TLS 1.3, QUIC 1-RTT, and QUIC 0-RTT — including early-data replay risks.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>
