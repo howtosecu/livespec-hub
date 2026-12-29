@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>So sánh JWT (RFC 7519) vs Session Cookie (RFC 6265) — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan sự khác biệt giữa JWT (stateless token) và Session Cookie (stateful): lưu trạng thái ở đâu, tra cứu DB mỗi request, và thu hồi quyền ngay khi bấm Logout." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/jwt-vs-session-cookie/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/jwt-vs-session-cookie/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/jwt-vs-session-cookie/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="So sánh JWT (RFC 7519) vs Session Cookie (RFC 6265) — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan sự khác biệt giữa JWT (stateless token) và Session Cookie (stateful): lưu trạng thái ở đâu, tra cứu DB mỗi request, và thu hồi quyền ngay khi bấm Logout." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/jwt-vs-session-cookie/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/jwt-vs-session-cookie.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"JWT vs Session Cookie: khác nhau thế nào & khi nào nên dùng?","description":"Khám phá trực quan sự khác biệt giữa JWT (stateless token) và Session Cookie (stateful): lưu trạng thái ở đâu, tra cứu DB mỗi request, và thu hồi quyền ngay khi bấm Logout.","inLanguage":"vi","dateModified":"2026-12-29","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/jwt-vs-session-cookie/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Dữ liệu trong payload của JWT có được mã hóa bí mật không?","acceptedAnswer":{"@type":"Answer","text":"Không (với JWS thông thường). Payload của JWT (RFC 7519) chỉ được mã hóa Base64URL và ký số để chống giả mạo — bất kỳ ai có token đều đọc được nội dung bên trong."}},{"@type":"Question","name":"Tại sao bấm Logout trên hệ thống dùng JWT thuần vẫn dùng token cũ được?","acceptedAnswer":{"@type":"Answer","text":"Vì server không lưu danh sách token đang hoạt động (stateless). Chừng nào chữ ký còn đúng và chưa quá hạn `exp`, token vẫn được chấp nhận trừ khi server thêm bước kiểm tra denylist/rotation."}},{"@type":"Question","name":"Có thể đặt JWT bên trong HttpOnly Cookie không?","acceptedAnswer":{"@type":"Answer","text":"Có. Kết hợp JWT/access token ngắn hạn với HttpOnly, Secure, SameSite Cookie (RFC 6265) giúp giảm nguy cơ XSS đọc token từ `localStorage`."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/jwt-vs-session-cookie/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 phút tương tác</span></div>
+      <h1>JWT vs Session Cookie: khác nhau thế nào &amp; khi nào nên dùng?</h1>
+      <p class="ls-lead">Cả JWT và Session Cookie đều giữ trạng thái đăng nhập sau khi người dùng xác thực, nhưng đánh đổi ngược nhau: Session Cookie dễ thu hồi ngay tức thì nhờ lưu trạng thái ở server, còn JWT (RFC 7519) không cần tra DB mỗi request nhưng khó thu hồi trước khi hết hạn.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="js-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="js-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="js-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="js-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="js-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="js-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="js-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="js-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="js-prev" class="sim-btn-ghost"></button>
+        <button id="js-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="js-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="js-mode-group"></div>
+      <button id="js-revoke-toggle" class="sim-choice accent-orange" aria-pressed="false" style="font-weight:700;"></button>
+    </div>
+
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="js-k1"></div><div class="sim-readout-v mono" id="js-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="js-k2"></div><div class="sim-readout-v" id="js-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="js-k3"></div><div class="sim-readout-v mono" id="js-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="js-wire-title"></strong>
+      <span id="js-status-badge" class="ls-badge mono"></span>
+    </div>
+    <div id="js-layers" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="js-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="js-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="js-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="js-ev-sub"></div>
+      </div>
+      <button id="js-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="js-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    revokeBtn: 'Simulate user Logout / Revoke',
+    k1: 'Where session state lives', k2: 'Session DB lookup / req', k3: 'Client payload readable?',
+    wireTitle: 'What happens on the next API request?',
+    modes: [
+      { id: 'cookie', label: 'Session Cookie (RFC 6265)', where: 'Server DB / Redis', lookup: 'Yes (1 lookup)', readable: 'Opaque ID only',
+        normal: { status: '200 OK', cls: 'ls-badge-teal', why: 'The browser sends only an opaque session ID cookie. The server loads the user session from Redis/DB and authorizes the request.',
+          rows: [
+            { code: 'Cookie Header', val: 'Set-Cookie: sid=9f8a...; HttpOnly; Secure; SameSite=Lax', tag: 'OPAQUE', st: 'hid' },
+            { code: 'Server Check', val: 'Lookup sid=9f8a... in Redis → found (active)', tag: 'STATEFUL', st: 'skip' }
+          ]
+        },
+        revoked: { status: '401 BLOCKED', cls: 'ls-badge-ember', why: 'Deleting the session row in Redis/DB immediately invalidates the cookie — instant logout across every device!',
+          rows: [
+            { code: 'Cookie Header', val: 'Cookie: sid=9f8a... (old cookie replayed)', tag: 'REPLAYED', st: 'exp' },
+            { code: 'Server Check', val: 'Lookup sid=9f8a... in Redis → DELETED → 401', tag: 'REVOKED', st: 'hid' }
+          ]
+        }
+      },
+      { id: 'jwt', label: 'JWT Stateless (RFC 7519)', where: 'Client token (self-contained)', lookup: 'No (signature check)', readable: 'Yes! (Base64URL)',
+        normal: { status: '200 OK', cls: 'ls-badge-teal', why: 'The server verifies only the cryptographic signature and `exp` claim — zero session DB lookup required.',
+          rows: [
+            { code: 'Authorization', val: 'Bearer eyJhbGciOi... (sub=alice, role=admin)', tag: 'BASE64URL', st: 'exp' },
+            { code: 'Server Check', val: 'Verify HMAC/RSA signature + exp > now → OK', tag: 'STATELESS', st: 'skip' }
+          ]
+        },
+        revoked: { status: '200 STILL VALID!', cls: 'ls-badge-orange', why: 'Because stateless JWTs have no server-side session store, the old token keeps passing signature verification until `exp` expires — unless you add a denylist!',
+          rows: [
+            { code: 'Authorization', val: 'Bearer eyJhbGciOi... (old token before exp)', tag: 'LEAKED', st: 'exp' },
+            { code: 'Server Check', val: 'Signature valid & not expired → STILL 200 OK!', tag: 'NOT REVOKED', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'hybrid', label: 'Hybrid (Short JWT + Refresh)', where: 'Short JWT + Server Refresh Store', lookup: 'Only on refresh', readable: 'Yes (claims only)',
+        normal: { status: '200 OK', cls: 'ls-badge-teal', why: 'Most requests verify the short-lived access JWT fast with no DB hit, while refresh tokens live safely in an HttpOnly cookie backed by server state.',
+          rows: [
+            { code: 'Access JWT', val: 'TTL = 5–15 min (stateless fast verification)', tag: 'FAST', st: 'hid' },
+            { code: 'Refresh Token', val: 'HttpOnly Cookie + server rotation store', tag: 'STATEFUL', st: 'skip' }
+          ]
+        },
+        revoked: { status: 'REFRESH BLOCKED', cls: 'ls-badge-cobalt', why: 'Revoking the refresh token stops all renewals immediately; the access JWT dies naturally within minutes.',
+          rows: [
+            { code: 'Refresh Attempt', val: 'Server store marks refresh token REVOKED → 401', tag: 'REVOKED', st: 'hid' },
+            { code: 'Old Access JWT', val: 'Only valid for remaining minutes of short TTL', tag: 'BOUNDED', st: 'skip' }
+          ]
+        }
+      }
+    ],
+    steps: [
+      { title: 'Session Cookie revokes instantly', desc: 'Toggle Logout: deleting the server session row immediately returns 401 even if an attacker replays the cookie.', mode: 'cookie', revoke: true },
+      { title: 'Stateless JWT stays alive until exp', desc: 'Without a server-side denylist, a leaked JWT remains valid after logout until its expiration timestamp passes.', mode: 'jwt', revoke: true },
+      { title: 'Hybrid gets the best of both worlds', desc: 'Short-lived access JWTs avoid DB lookups per request while revocable refresh tokens keep exposure bounded.', mode: 'hybrid', revoke: true }
+    ],
+    evTitle: 'Primary Standards', evSub: 'Token and cookie specifications from IETF RFCs.',
+    evidence: [
+      { title: 'RFC 7519 · JWT', color: 'var(--orange)', text: 'Compact signed/encoded claims container (`header.payload.signature`). Base64URL payloads are readable unless encrypted (JWE).' },
+      { title: 'RFC 6265 · HTTP Cookies', color: 'var(--teal)', text: 'Defines cookie transport semantics including `HttpOnly`, `Secure`, and expiration attributes.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    revokeBtn: 'Giả lập bấm Logout / Thu hồi',
+    k1: 'Trạng thái lưu ở đâu?', k2: 'Tra cứu DB mỗi request?', k3: 'Đọc được payload ở client?',
+    wireTitle: 'Điều gì xảy ra ở request API kế tiếp?',
+    modes: [
+      { id: 'cookie', label: 'Session Cookie (RFC 6265)', where: 'Server DB / Redis', lookup: 'Có (1 lần tra cứu)', readable: 'Chỉ là mã ID vô nghĩa',
+        normal: { status: '200 OK', cls: 'ls-badge-teal', why: 'Trình duyệt gửi mã session ID mờ (opaque). Server tra Redis/DB để lấy thông tin đăng nhập.',
+          rows: [
+            { code: 'Cookie Header', val: 'Set-Cookie: sid=9f8a...; HttpOnly; Secure; SameSite=Lax', tag: 'AN TOÀN', st: 'hid' },
+            { code: 'Kiểm tra Server', val: 'Tìm sid=9f8a... trong Redis → tồn tại (hợp lệ)', tag: 'STATEFUL', st: 'skip' }
+          ]
+        },
+        revoked: { status: '401 ĐÃ CHẶN', cls: 'ls-badge-ember', why: 'Chỉ cần xóa dòng session trong Redis/DB là cookie cũ lập tức mất hiệu lực trên mọi thiết bị!',
+          rows: [
+            { code: 'Cookie Header', val: 'Cookie: sid=9f8a... (cookie cũ gửi lại)', tag: 'GỬI LẠI', st: 'exp' },
+            { code: 'Kiểm tra Server', val: 'Tìm sid=9f8a... trong Redis → ĐÃ XÓA → 401', tag: 'THU HỒI', st: 'hid' }
+          ]
+        }
+      },
+      { id: 'jwt', label: 'JWT Stateless (RFC 7519)', where: 'Token ở client (tự chứa)', lookup: 'Không (chỉ kiểm chữ ký)', readable: 'Có! (Base64URL)',
+        normal: { status: '200 OK', cls: 'ls-badge-teal', why: 'Server chỉ cần xác minh chữ ký số và hạn `exp` — không phải tra DB session mỗi request.',
+          rows: [
+            { code: 'Authorization', val: 'Bearer eyJhbGciOi... (sub=alice, role=admin)', tag: 'BASE64URL', st: 'exp' },
+            { code: 'Kiểm tra Server', val: 'Verify chữ ký HMAC/RSA + exp > hiện tại → OK', tag: 'STATELESS', st: 'skip' }
+          ]
+        },
+        revoked: { status: '200 VẪN HỢP LỆ!', cls: 'ls-badge-orange', why: 'Vì JWT thuần stateless không lưu danh sách ở server, token cũ vẫn qua cửa xác minh cho tới khi hết hạn `exp` — trừ khi thêm denylist!',
+          rows: [
+            { code: 'Authorization', val: 'Bearer eyJhbGciOi... (token cũ trước hạn exp)', tag: 'RÒ RỈ', st: 'exp' },
+            { code: 'Kiểm tra Server', val: 'Chữ ký đúng & chưa hết hạn → VẪN TRẢ 200!', tag: 'CHƯA THU HỒI', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'hybrid', label: 'Hybrid (JWT ngắn + Refresh)', where: 'JWT ngắn + kho Refresh', lookup: 'Chỉ khi gia hạn', readable: 'Có (claims cơ bản)',
+        normal: { status: '200 OK', cls: 'ls-badge-teal', why: 'Đa số request verify JWT ngắn hạn rất nhanh (không tốn DB), còn refresh token nằm trong HttpOnly cookie có thể thu hồi ở server.',
+          rows: [
+            { code: 'Access JWT', val: 'TTL = 5–15 phút (xác minh stateless nhanh)', tag: 'NHANH', st: 'hid' },
+            { code: 'Refresh Token', val: 'HttpOnly Cookie + bảng xoay vòng ở server', tag: 'STATEFUL', st: 'skip' }
+          ]
+        },
+        revoked: { status: 'CHẶN GIA HẠN', cls: 'ls-badge-cobalt', why: 'Thu hồi refresh token chặn ngay mọi lượt cấp mới; access JWT cũ tự hết hạn sau vài phút.',
+          rows: [
+            { code: 'Lượt gia hạn', val: 'Server đánh dấu refresh token REVOKED → 401', tag: 'THU HỒI', st: 'hid' },
+            { code: 'Access JWT cũ', val: 'Chỉ còn sống vài phút còn lại của TTL ngắn', tag: 'GIỚI HẠN', st: 'skip' }
+          ]
+        }
+      }
+    ],
+    steps: [
+      { title: 'Session Cookie thu hồi tức thì', desc: 'Bấm Logout: xóa bản ghi ở server khiến cookie cũ lập tức bị chặn 401.', mode: 'cookie', revoke: true },
+      { title: 'JWT thuần vẫn sống tới lúc hết hạn', desc: 'Nếu không có denylist ở server, token JWT bị lộ vẫn dùng được sau khi Logout.', mode: 'jwt', revoke: true },
+      { title: 'Mô hình lai cân bằng tốc độ & bảo mật', desc: 'Access JWT ngắn hạn chạy nhanh, kết hợp refresh token có thể thu hồi trên server.', mode: 'hybrid', revoke: true }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả token và cookie từ IETF RFC.',
+    evidence: [
+      { title: 'RFC 7519 · JWT', color: 'var(--orange)', text: 'Định dạng token tự chứa (`header.payload.signature`). Payload Base64URL đọc được trực tiếp nếu không mã hóa JWE.' },
+      { title: 'RFC 6265 · HTTP Cookies', color: 'var(--teal)', text: 'Đặc tả cơ chế cookie HTTP với các cờ `HttpOnly`, `Secure` và thời gian hết hạn.' }
+    ]
+  };
+
+  const state = { mode: 'jwt', revoke: true, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('js-tab-explore').textContent = T.tabExplore;
+  byId('js-tab-studio').textContent = T.tabStudio;
+  byId('js-btn-evidence').textContent = T.btnEvidence;
+  byId('js-prev').textContent = T.btnPrev;
+  byId('js-revoke-toggle').textContent = T.revokeBtn;
+  byId('js-k1').textContent = T.k1;
+  byId('js-k2').textContent = T.k2;
+  byId('js-k3').textContent = T.k3;
+  byId('js-wire-title').textContent = T.wireTitle;
+  byId('js-ev-title').textContent = T.evTitle;
+  byId('js-ev-sub').textContent = T.evSub;
+  byId('js-ev-close').textContent = T.btnClose;
+
+  byId('js-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('js-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const out = state.revoke ? m.revoked : m.normal;
+    document.querySelectorAll('#js-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('js-revoke-toggle').setAttribute('aria-pressed', String(state.revoke));
+
+    byId('js-v1').textContent = m.where;
+    byId('js-v2').textContent = m.lookup;
+    byId('js-v3').textContent = m.readable;
+    const sb = byId('js-status-badge'); sb.textContent = out.status; sb.className = 'ls-badge mono ' + out.cls;
+
+    byId('js-layers').innerHTML = out.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-orange');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${r.code}</div><div class="mono" style="font-size:12px;color:var(--muted);margin-top:2px;word-break:break-all;">${r.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('js-explain').textContent = out.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('js-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('js-step-title').textContent = s.title;
+    byId('js-step-desc').textContent = s.desc;
+    byId('js-prev').disabled = state.step === 0;
+    byId('js-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('js-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('js-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.revoke = T.steps[state.step].revoke;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('js-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('js-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('js-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('js-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('js-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('js-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('js-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('js-revoke-toggle').addEventListener('click', () => { state.revoke = !state.revoke; render(); });
+  byId('js-btn-evidence').addEventListener('click', () => byId('js-ev-panel').classList.toggle('hidden'));
+  byId('js-ev-close').addEventListener('click', () => byId('js-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#js-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Session Cookie (RFC 6265) chỉ chứa mã session ngẫu nhiên; server giữ toàn bộ trạng thái nên có thể thu hồi tức thì khi user đăng xuất hoặc bị khóa tài khoản.</li><li>JWT (RFC 7519) tự mang dữ liệu claims (được ký, không tự mã hóa!) — server chỉ cần verify chữ ký mà không tra DB.</li><li>Đánh đổi lớn nhất của JWT thuần stateless: bấm “Thu hồi / Logout” không làm vô hiệu hóa token cũ cho tới khi nó hết hạn (exp), trừ khi thêm danh sách đen (denylist) hoặc rút ngắn TTL.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về JWT và Session Cookie</h2>
+      <article class="ls-faq-item"><h3>Dữ liệu trong payload của JWT có được mã hóa bí mật không?</h3><p>Không (với JWS thông thường). Payload của JWT (RFC 7519) chỉ được mã hóa Base64URL và ký số để chống giả mạo — bất kỳ ai có token đều đọc được nội dung bên trong.</p></article><article class="ls-faq-item"><h3>Tại sao bấm Logout trên hệ thống dùng JWT thuần vẫn dùng token cũ được?</h3><p>Vì server không lưu danh sách token đang hoạt động (stateless). Chừng nào chữ ký còn đúng và chưa quá hạn `exp`, token vẫn được chấp nhận trừ khi server thêm bước kiểm tra denylist/rotation.</p></article><article class="ls-faq-item"><h3>Có thể đặt JWT bên trong HttpOnly Cookie không?</h3><p>Có. Kết hợp JWT/access token ngắn hạn với HttpOnly, Secure, SameSite Cookie (RFC 6265) giúp giảm nguy cơ XSS đọc token từ `localStorage`.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc7519" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 7519</strong></a> — JSON Web Token (JWT)</li><li><a href="https://datatracker.ietf.org/doc/html/rfc6265" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 6265</strong></a> — HTTP State Management Mechanism (Cookies)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: So sánh dựa trên hành vi chuẩn của JWT ký số (JWS / RFC 7519) và HTTP Cookie (RFC 6265). Trong thực tế nhiều hệ thống dùng mô hình lai (short-lived JWT + rotating refresh token).</p>
+    </section>
+    <section class="ls-section">
+        <h2>Bài liên quan cùng chủ đề</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan Forward Proxy và Reverse Proxy theo RFC 9110: đứng về phía ai, ẩn IP của bên nào, xử lý TLS, cân bằng tải và header Forwarded ra sao.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC) khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan HTTP/1.1, HTTP/2 (TCP) và HTTP/3 (QUIC/UDP): bật thử tình huống mất 1 gói tin để thấy rõ Head-of-Line Blocking và cách QUIC tách luồng độc lập.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Cách AI Agent điều khiển iPhone thật bằng VoiceOver &amp; Braille Display</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Giải thích trực quan cách dự án niw/MobileAutomation dùng Raspberry Pi Pico giả lập màn hình Braille và HID AssistiveTouch trên iOS: nhận lệnh 2 chiều và stream trạng thái màn hình.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP 3-Way Handshake vs QUIC 1-RTT &amp; 0-RTT khác gì nhau?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan số vòng RTT trước khi gửi byte dữ liệu đầu tiên giữa TCP + TLS 1.3, QUIC 1-RTT và QUIC 0-RTT — kèm rủi ro Replay Attack của dữ liệu sớm.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: chọn cách real-time nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Short Polling, Server-Sent Events (SSE) và WebSocket (RFC 6455): hướng dữ liệu, overhead HTTP, tự kết nối lại và ứng dụng thực tế.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

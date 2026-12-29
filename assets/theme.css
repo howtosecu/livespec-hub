@@ -45,15 +45,16 @@ code, .mono {
   font-variant-numeric: tabular-nums;
 }
 
-.ls-container { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.ls-container { max-width: 1080px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
 .ls-nav {
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   position: sticky; top: 0; z-index: 20;
+  padding-top: env(safe-area-inset-top);
 }
 .ls-nav-inner {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 14px 0; flex-wrap: wrap;
+  gap: 12px; padding-top: 14px; padding-bottom: 14px; flex-wrap: wrap;
 }
 .ls-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
 .ls-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--orange); display: inline-block; }
@@ -92,7 +93,8 @@ code, .mono {
 .ls-faq-item p { margin: 0; color: var(--muted); font-size: 14px; }
 
 .ls-footer {
-  border-top: 1px solid var(--border); margin-top: 44px; padding: 20px 0 34px;
+  border-top: 1px solid var(--border); margin-top: 44px;
+  padding-top: 20px; padding-bottom: max(36px, calc(24px + env(safe-area-inset-bottom)));
   font-size: 13px; color: var(--muted);
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
 }
