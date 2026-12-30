@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OAuth 2.0 Authorization Code + PKCE (RFC 7636) Explained — LiveSpec</title>
+  <meta name="description" content="Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/oauth2-pkce-flow/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/oauth2-pkce-flow/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/oauth2-pkce-flow/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="OAuth 2.0 Authorization Code + PKCE (RFC 7636) Explained — LiveSpec" />
+  <meta property="og:description" content="Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/oauth2-pkce-flow/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/oauth2-pkce-flow.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"OAuth 2.0 + PKCE: How It Stops Authorization Code Interception","description":"Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code.","inLanguage":"en","dateModified":"2026-12-30","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/oauth2-pkce-flow/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why should clients always use `S256` instead of `plain`?","acceptedAnswer":{"@type":"Answer","text":"With `plain`, the challenge equals the raw verifier, leaking it on the authorization request. RFC 7636 recommends `S256` so only the hash travels upfront."}},{"@type":"Question","name":"Should confidential backend clients also enable PKCE?","acceptedAnswer":{"@type":"Answer","text":"Yes. Modern OAuth 2.0 security best practices recommend PKCE even when a `client_secret` is present for defense in depth against code injection."}},{"@type":"Question","name":"Can a `code_verifier` be reused across logins?","acceptedAnswer":{"@type":"Answer","text":"No. Each authorization attempt must generate a fresh, cryptographically random `code_verifier` (43–128 characters per RFC 7636)."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/oauth2-pkce-flow/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 min interactive</span></div>
+      <h1>OAuth 2.0 + PKCE: How It Stops Authorization Code Interception</h1>
+      <p class="ls-lead">Public clients (SPAs, mobile apps) cannot safely keep a static client_secret. PKCE (RFC 7636) binds the token exchange to a one-time secret (`code_verifier`) via its SHA-256 hash (`code_challenge`), rendering intercepted authorization codes useless.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="pk-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="pk-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="pk-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="pk-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="pk-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="pk-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="pk-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="pk-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="pk-prev" class="sim-btn-ghost"></button>
+        <button id="pk-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="pk-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="pk-mode-group"></div>
+      <button id="pk-attack-toggle" class="sim-choice accent-orange" aria-pressed="true" style="font-weight:700;"></button>
+    </div>
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="pk-k1"></div><div class="sim-readout-v mono" id="pk-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="pk-k2"></div><div class="sim-readout-v mono" id="pk-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="pk-k3"></div><div class="sim-readout-v mono" id="pk-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="pk-flow-title"></strong>
+      <span id="pk-result-badge" class="ls-badge mono"></span>
+    </div>
+    <div id="pk-lanes" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="pk-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="pk-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="pk-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="pk-ev-sub"></div>
+      </div>
+      <button id="pk-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="pk-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    attackBtn: 'Simulate attacker stealing auth code',
+    k1: 'One-time secret (verifier)', k2: 'Sent upfront (challenge)', k3: 'Token exchange check',
+    flowTitle: 'Authorization Code exchange step by step',
+    modes: [
+      { id: 'plain', label: 'OAuth 2.0 (no PKCE)', v: 'None', ch: 'None', chk: 'code only',
+        safe: { badge: 'TOKEN ISSUED', cls: 'ls-badge-teal', why: 'Without an attacker, the client exchanges the code normally for an access token.',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?response_type=code&client_id=spa', tag: 'NO CHALLENGE', st: 'skip' },
+            { code: '2 · Redirect', val: 'app://cb?code=abc123', tag: 'CODE', st: 'skip' },
+            { code: '3 · Token Exchange', val: 'POST /token { code: "abc123" } → 200 OK', tag: 'ISSUED', st: 'hid' }
+          ]
+        },
+        attack: { badge: 'HIJACKED!', cls: 'ls-badge-ember', why: 'Without PKCE or a client_secret, the attacker trades the stolen `code=abc123` for a valid access token!',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?response_type=code&client_id=spa', tag: 'NO CHALLENGE', st: 'exp' },
+            { code: '2 · Code Intercepted', val: 'Attacker steals code=abc123 from redirect!', tag: 'STOLEN', st: 'exp' },
+            { code: '3 · Attacker /token', val: 'POST /token { code: "abc123" } → 200 ACCESS TOKEN!', tag: 'COMPROMISED', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'pkce', label: 'OAuth 2.0 + PKCE (S256)', v: 'secret_9xK...', ch: 'SHA256(secret_9xK...)', chk: 'SHA256(v) == ch',
+        safe: { badge: 'TOKEN ISSUED', cls: 'ls-badge-teal', why: 'The real client proves possession of `code_verifier`, matching the stored `code_challenge`, and receives the access token.',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?code_challenge=H(v)&method=S256', tag: 'HASH SENT', st: 'hid' },
+            { code: '2 · Redirect', val: 'app://cb?code=abc123', tag: 'CODE', st: 'skip' },
+            { code: '3 · Token Exchange', val: 'POST /token { code, code_verifier: v } → SHA256 matches → 200 OK', tag: 'VERIFIED', st: 'hid' }
+          ]
+        },
+        attack: { badge: 'ATTACK BLOCKED', cls: 'ls-badge-teal', why: 'Even after stealing `code=abc123`, the attacker does not have `code_verifier`. The Auth Server rejects the token exchange with 400 invalid_grant!',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?code_challenge=H(v)&method=S256', tag: 'HASH ONLY', st: 'hid' },
+            { code: '2 · Code Intercepted', val: 'Attacker steals code=abc123 (no verifier!)', tag: 'STOLEN', st: 'exp' },
+            { code: '3 · Attacker /token', val: 'POST /token { code, verifier: "guess" } → 400 invalid_grant', tag: 'BLOCKED', st: 'hid' }
+          ]
+        }
+      }
+    ],
+    steps: [
+      { title: 'Without PKCE, a stolen code wins', desc: 'A public client cannot hide a secret, so an attacker who intercepts the redirect code can redeem it for an access token.', mode: 'plain', attack: true },
+      { title: 'PKCE sends only the SHA-256 hash upfront', desc: 'The real client keeps `code_verifier` secret and passes only `code_challenge = SHA256(verifier)` to /authorize.', mode: 'pkce', attack: false },
+      { title: 'Attacker fails at /token without verifier', desc: 'Toggle attack on: the stolen code is useless because the server verifies SHA256(verifier) == code_challenge.', mode: 'pkce', attack: true }
+    ],
+    evTitle: 'Primary Standards', evSub: 'OAuth 2.0 & PKCE specifications.',
+    evidence: [
+      { title: 'RFC 6749 · OAuth 2.0', color: 'var(--cobalt)', text: 'Defines the Authorization Code flow and public vs confidential client profiles.' },
+      { title: 'RFC 7636 · PKCE', color: 'var(--teal)', text: 'Adds dynamic `code_verifier` and `code_challenge` (S256) to prevent code interception attacks.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    attackBtn: 'Giả lập kẻ tấn công chặn được code',
+    k1: 'Khóa bí mật 1 lần (verifier)', k2: 'Gửi trước (challenge)', k3: 'Kiểm tra khi đổi token',
+    flowTitle: 'Luồng đổi Authorization Code từng bước',
+    modes: [
+      { id: 'plain', label: 'OAuth 2.0 (không PKCE)', v: 'Không có', ch: 'Không có', chk: 'Chỉ kiểm code',
+        safe: { badge: 'CẤP TOKEN', cls: 'ls-badge-teal', why: 'Khi không bị tấn công, client đổi code lấy access token bình thường.',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?response_type=code&client_id=spa', tag: 'KHÔNG PKCE', st: 'skip' },
+            { code: '2 · Redirect', val: 'app://cb?code=abc123', tag: 'CODE', st: 'skip' },
+            { code: '3 · Đổi Token', val: 'POST /token { code: "abc123" } → 200 OK', tag: 'ĐÃ CẤP', st: 'hid' }
+          ]
+        },
+        attack: { badge: 'BỊ CHIẾM TOKEN!', cls: 'ls-badge-ember', why: 'Vì không có PKCE hay client_secret, kẻ đánh cắp `code=abc123` đổi thẳng lấy access token hợp lệ!',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?response_type=code&client_id=spa', tag: 'KHÔNG PKCE', st: 'exp' },
+            { code: '2 · Chặn Code', val: 'Kẻ tấn công lấy được code=abc123 từ redirect!', tag: 'BỊ CƯỚP', st: 'exp' },
+            { code: '3 · Kẻ gian gọi /token', val: 'POST /token { code: "abc123" } → 200 ACCESS TOKEN!', tag: 'MẤT TÀI KHOẢN', st: 'exp' }
+          ]
+        }
+      },
+      { id: 'pkce', label: 'OAuth 2.0 + PKCE (S256)', v: 'secret_9xK...', ch: 'SHA256(secret_9xK...)', chk: 'SHA256(v) == ch',
+        safe: { badge: 'CẤP TOKEN', cls: 'ls-badge-teal', why: 'Client thật gửi `code_verifier` gốc, khớp với `code_challenge` đã lưu nên nhận được access token.',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?code_challenge=H(v)&method=S256', tag: 'CHỈ GỬI HASH', st: 'hid' },
+            { code: '2 · Redirect', val: 'app://cb?code=abc123', tag: 'CODE', st: 'skip' },
+            { code: '3 · Đổi Token', val: 'POST /token { code, code_verifier: v } → khớp SHA256 → 200 OK', tag: 'HỢP LỆ', st: 'hid' }
+          ]
+        },
+        attack: { badge: 'ĐÃ CHẶN TẤN CÔNG', cls: 'ls-badge-teal', why: 'Dù cướp được `code=abc123`, kẻ tấn công không có `code_verifier`. Auth Server từ chối ngay với lỗi 400 invalid_grant!',
+          rows: [
+            { code: '1 · Auth Request', val: 'GET /authorize?code_challenge=H(v)&method=S256', tag: 'CHỈ GỬI HASH', st: 'hid' },
+            { code: '2 · Chặn Code', val: 'Kẻ tấn công lấy code=abc123 (không có verifier!)', tag: 'BỊ CƯỚP', st: 'exp' },
+            { code: '3 · Kẻ gian gọi /token', val: 'POST /token { code, verifier: "đoán" } → 400 invalid_grant', tag: 'ĐÃ CHẶN', st: 'hid' }
+          ]
+        }
+      }
+    ],
+    steps: [
+      { title: 'Không có PKCE: mất code là mất token', desc: 'Public client không giấu được secret nên kẻ chặn được redirect code có thể đổi ngay access token.', mode: 'plain', attack: true },
+      { title: 'PKCE chỉ gửi bản băm SHA-256 lúc đầu', desc: 'Client giữ bí mật `code_verifier` và chỉ gửi `code_challenge = SHA256(verifier)` lên /authorize.', mode: 'pkce', attack: false },
+      { title: 'Kẻ gian bị chặn tại /token', desc: 'Bật giả lập tấn công: code bị cướp trở nên vô dụng vì không khớp được `SHA256(verifier)`.', mode: 'pkce', attack: true }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Đặc tả OAuth 2.0 & PKCE từ IETF.',
+    evidence: [
+      { title: 'RFC 6749 · OAuth 2.0', color: 'var(--cobalt)', text: 'Định nghĩa luồng Authorization Code và phân biệt public/confidential client.' },
+      { title: 'RFC 7636 · PKCE', color: 'var(--teal)', text: 'Thêm cặp `code_verifier` và `code_challenge` (S256) để chặn đánh cắp authorization code.' }
+    ]
+  };
+
+  const state = { mode: 'pkce', attack: true, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('pk-tab-explore').textContent = T.tabExplore;
+  byId('pk-tab-studio').textContent = T.tabStudio;
+  byId('pk-btn-evidence').textContent = T.btnEvidence;
+  byId('pk-prev').textContent = T.btnPrev;
+  byId('pk-attack-toggle').textContent = T.attackBtn;
+  byId('pk-k1').textContent = T.k1;
+  byId('pk-k2').textContent = T.k2;
+  byId('pk-k3').textContent = T.k3;
+  byId('pk-flow-title').textContent = T.flowTitle;
+  byId('pk-ev-title').textContent = T.evTitle;
+  byId('pk-ev-sub').textContent = T.evSub;
+  byId('pk-ev-close').textContent = T.btnClose;
+
+  byId('pk-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('pk-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const out = state.attack ? m.attack : m.safe;
+    document.querySelectorAll('#pk-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('pk-attack-toggle').setAttribute('aria-pressed', String(state.attack));
+
+    byId('pk-v1').textContent = m.v;
+    byId('pk-v2').textContent = m.ch;
+    byId('pk-v3').textContent = m.chk;
+    const rb = byId('pk-result-badge'); rb.textContent = out.badge; rb.className = 'ls-badge mono ' + out.cls;
+
+    byId('pk-lanes').innerHTML = out.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-ember');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${r.code}</div><div class="mono" style="font-size:12px;color:var(--muted);margin-top:2px;word-break:break-all;">${r.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('pk-explain').textContent = out.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('pk-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('pk-step-title').textContent = s.title;
+    byId('pk-step-desc').textContent = s.desc;
+    byId('pk-prev').disabled = state.step === 0;
+    byId('pk-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('pk-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('pk-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.attack = T.steps[state.step].attack;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('pk-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('pk-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('pk-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('pk-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('pk-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('pk-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('pk-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('pk-attack-toggle').addEventListener('click', () => { state.attack = !state.attack; render(); });
+  byId('pk-btn-evidence').addEventListener('click', () => byId('pk-ev-panel').classList.toggle('hidden'));
+  byId('pk-ev-close').addEventListener('click', () => byId('pk-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#pk-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>In plain Authorization Code flow (RFC 6749) without secrets, an attacker who intercepts the redirect `code` can exchange it for an access token.</li><li>PKCE (RFC 7636) keeps `code_verifier` secret inside the client and sends only `code_challenge = SHA256(verifier)` on the initial authorization request.</li><li>During token exchange, the server verifies `SHA256(code_verifier) == code_challenge` — blocking any thief who lacks the original verifier.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Why should clients always use `S256` instead of `plain`?</h3><p>With `plain`, the challenge equals the raw verifier, leaking it on the authorization request. RFC 7636 recommends `S256` so only the hash travels upfront.</p></article><article class="ls-faq-item"><h3>Should confidential backend clients also enable PKCE?</h3><p>Yes. Modern OAuth 2.0 security best practices recommend PKCE even when a `client_secret` is present for defense in depth against code injection.</p></article><article class="ls-faq-item"><h3>Can a `code_verifier` be reused across logins?</h3><p>No. Each authorization attempt must generate a fresh, cryptographically random `code_verifier` (43–128 characters per RFC 7636).</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc6749" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 6749</strong></a> — The OAuth 2.0 Authorization Framework</li><li><a href="https://datatracker.ietf.org/doc/html/rfc7636" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 7636</strong></a> — Proof Key for Code Exchange by OAuth Public Clients (PKCE)</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: Token and hash strings shown in the simulation are shortened for readability. Production clients must generate cryptographically random verifiers (43–128 chars) per RFC 7636.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Why Does the Browser Send OPTIONS (CORS Preflight)?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How AI Agents Drive Physical iPhones via VoiceOver &amp; Braille</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/jwt-vs-session-cookie/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: Trade-Offs &amp; Instant Revocation</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare stateless JWTs and stateful Session Cookies: where state lives, database lookups per request, payload readability, and what happens on Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Fixed Window, Sliding Window, and Token Bucket rate limiting — test a boundary burst to see why Fixed Window can allow 2× traffic.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/retry-backoff-jitter/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Retry Storms: How Exponential Backoff + Jitter Save Backends</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare round trips before the first application byte across TCP + TLS 1.3, QUIC 1-RTT, and QUIC 0-RTT — including early-data replay risks.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: Stop Double-Charging on Network Retries</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

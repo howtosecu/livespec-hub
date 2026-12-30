@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/cors-preflight-explained/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/dns-doh-dot/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/forward-vs-reverse-proxy/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/http-vs-socks5-proxy/</loc></url>
@@ -8,11 +9,16 @@
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/ios-voiceover-braille-automation/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/isp-dpi/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/jwt-vs-session-cookie/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/oauth2-pkce-flow/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/proxy-vs-vpn-routing/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/rate-limit-algorithms/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/retry-backoff-jitter/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/tls-handshake-ech/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/webhook-idempotency/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/vi/tech/websocket-vs-sse-polling/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/cors-preflight-explained/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/dns-doh-dot/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/forward-vs-reverse-proxy/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/http-vs-socks5-proxy/</loc></url>
@@ -20,8 +26,12 @@
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/ios-voiceover-braille-automation/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/isp-dpi/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/jwt-vs-session-cookie/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/oauth2-pkce-flow/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/proxy-vs-vpn-routing/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/rate-limit-algorithms/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/retry-backoff-jitter/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/tls-handshake-ech/</loc></url>
+  <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/webhook-idempotency/</loc></url>
   <url><loc>https://howtosecu.github.io/livespec-hub/en/tech/websocket-vs-sse-polling/</loc></url>
 </urlset>

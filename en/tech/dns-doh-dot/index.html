@@ -317,7 +317,11 @@
     </section>
     <section class="ls-section">
         <h2>Related Explainers</h2>
-        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Why Does the Browser Send OPTIONS (CORS Preflight)?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
@@ -341,10 +345,22 @@
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: Trade-Offs &amp; Instant Revocation</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare stateless JWTs and stateful Session Cookies: where state lives, database lookups per request, payload readability, and what happens on Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE: How It Stops Authorization Code Interception</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code.</p>
           </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Fixed Window, Sliding Window, and Token Bucket rate limiting — test a boundary burst to see why Fixed Window can allow 2× traffic.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/retry-backoff-jitter/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Retry Storms: How Exponential Backoff + Jitter Save Backends</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms.</p>
           </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
@@ -353,6 +369,10 @@
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: Stop Double-Charging on Network Retries</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once.</p>
           </a><a class="ls-article-card" href="/livespec-hub/en/tech/websocket-vs-sse-polling/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h3>

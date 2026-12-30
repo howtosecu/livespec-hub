@@ -330,7 +330,11 @@
     </section>
     <section class="ls-section">
         <h2>Bài liên quan cùng chủ đề</h2>
-        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Tại sao trình duyệt gửi OPTIONS (CORS Preflight) trước khi gọi API?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan khi nào trình duyệt gửi CORS Preflight OPTIONS, khi nào bỏ qua (simple request), và tại sao lỗi CORS xảy ra ở trình duyệt chứ không phải curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
@@ -354,10 +358,22 @@
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE hoạt động thế nào &amp; chặn đánh cắp Code ra sao?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan luồng OAuth 2.0 Authorization Code + PKCE: code_verifier, code_challenge (SHA-256) và điều gì xảy ra khi kẻ tấn công chặn được Authorization Code.</p>
           </a><a class="ls-article-card" href="/livespec-hub/vi/tech/proxy-vs-vpn-routing/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan 3 thuật toán giới hạn tốc độ API: Fixed Window (bị lỗi dồn biên), Sliding Window và Token Bucket (cho phép burst có kiểm soát) kèm chuẩn HTTP 429.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/retry-backoff-jitter/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Retry storm: Exponential Backoff + Jitter cứu backend thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách hàng trăm client retry đồng loạt đánh sập backend (thundering herd) và cách Exponential Backoff + Full Jitter rải đều tải hồi phục.</p>
           </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">TCP 3-Way Handshake vs QUIC 1-RTT &amp; 0-RTT khác gì nhau?</h3>
@@ -366,6 +382,10 @@
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
             <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: làm sao không trừ tiền 2 lần khi retry?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách thiết kế Idempotency-Key cho webhook/POST API: chuyện gì xảy ra khi mạng timeout và nhà cung cấp gửi lại đúng sự kiện thanh toán đó lần thứ 2.</p>
           </a><a class="ls-article-card" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">
             <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
             <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: chọn cách real-time nào?</h3>

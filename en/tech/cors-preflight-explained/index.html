@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CORS &amp; OPTIONS Preflight Explained (WHATWG Fetch) — LiveSpec</title>
+  <meta name="description" content="Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/cors-preflight-explained/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/cors-preflight-explained/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/cors-preflight-explained/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="CORS &amp; OPTIONS Preflight Explained (WHATWG Fetch) — LiveSpec" />
+  <meta property="og:description" content="Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/cors-preflight-explained/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/cors-preflight-explained.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Why Does the Browser Send OPTIONS (CORS Preflight)?","description":"Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl.","inLanguage":"en","dateModified":"2026-12-30","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/cors-preflight-explained/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How can I reduce repeated OPTIONS preflight requests?","acceptedAnswer":{"@type":"Answer","text":"Return `Access-Control-Max-Age` from the server so browsers cache the preflight approval for a set duration."}},{"@type":"Question","name":"Is CORS a replacement for API authentication?","acceptedAnswer":{"@type":"Answer","text":"No. Non-browser clients ignore CORS entirely — always enforce authentication and authorization on the server."}},{"@type":"Question","name":"What changes when sending cookies cross-origin?","acceptedAnswer":{"@type":"Answer","text":"The server must send `Access-Control-Allow-Credentials: true` and echo an explicit origin instead of wildcard `*`."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/cors-preflight-explained/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 3 min interactive</span></div>
+      <h1>Why Does the Browser Send OPTIONS (CORS Preflight)?</h1>
+      <p class="ls-lead">CORS is enforced by browsers, not curl or server-to-server clients. Switch request method and headers below to see exactly when an OPTIONS preflight fires and what response headers unlock it.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="cr-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="cr-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="cr-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="cr-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="cr-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="cr-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="cr-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="cr-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="cr-prev" class="sim-btn-ghost"></button>
+        <button id="cr-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="cr-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="cr-mode-group"></div>
+      <button id="cr-hdr-toggle" class="sim-choice accent-orange" aria-pressed="true" style="font-weight:700;"></button>
+    </div>
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="cr-k1"></div><div class="sim-readout-v mono" id="cr-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="cr-k2"></div><div class="sim-readout-v mono" id="cr-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="cr-k3"></div><div class="sim-readout-v" id="cr-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="cr-seq-title"></strong>
+      <span id="cr-badge" class="ls-badge mono"></span>
+    </div>
+    <div id="cr-lanes" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="cr-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="cr-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="cr-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="cr-ev-sub"></div>
+      </div>
+      <button id="cr-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div id="cr-ev-body" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Simulate', tabStudio: 'Guided (3 steps)', btnEvidence: 'Spec Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Simulate', btnClose: 'Close',
+    hdrToggle: 'Add Authorization / JSON header',
+    k1: 'Preflight required?', k2: 'HTTP round trips', k3: 'Browser rule',
+    seqTitle: 'Cross-origin request sequence',
+    modes: [
+      { id: 'get', label: 'GET /items' },
+      { id: 'post', label: 'POST /items (form)' },
+      { id: 'delete', label: 'DELETE /items/42' }
+    ],
+    steps: [
+      { title: 'Simple GET skips preflight', desc: 'Without custom headers, a plain cross-origin GET goes straight to the server in 1 round trip.', mode: 'get', hdr: false },
+      { title: 'Adding Authorization triggers OPTIONS', desc: 'Adding an Authorization or application/json header turns the GET into a preflighted request.', mode: 'get', hdr: true },
+      { title: 'DELETE always sends OPTIONS first', desc: 'State-changing methods outside GET/HEAD/POST always ask the server for permission before firing.', mode: 'delete', hdr: false }
+    ],
+    evTitle: 'WHATWG Fetch Standard', evSub: 'CORS protocol & preflight criteria.',
+    evText: 'Defines CORS-safelisted methods (GET, HEAD, POST) and safelisted headers. Any request outside those bounds triggers an HTTP OPTIONS preflight before the actual request.'
+  } : {
+    tabExplore: 'Mô phỏng', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng chuẩn',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về Mô phỏng', btnClose: 'Đóng',
+    hdrToggle: 'Thêm header Authorization / JSON',
+    k1: 'Cần OPTIONS preflight?', k2: 'Số vòng request HTTP', k3: 'Quy tắc trình duyệt',
+    seqTitle: 'Trình tự gọi API khác nguồn (Cross-Origin)',
+    modes: [
+      { id: 'get', label: 'GET /items' },
+      { id: 'post', label: 'POST /items (form)' },
+      { id: 'delete', label: 'DELETE /items/42' }
+    ],
+    steps: [
+      { title: 'GET đơn giản bỏ qua preflight', desc: 'Không có header tùy biến, GET khác nguồn đi thẳng lên server chỉ trong 1 lượt.', mode: 'get', hdr: false },
+      { title: 'Thêm Authorization kích hoạt OPTIONS', desc: 'Chỉ cần thêm header Authorization hoặc application/json, trình duyệt phải hỏi phép trước bằng OPTIONS.', mode: 'get', hdr: true },
+      { title: 'DELETE luôn phải hỏi preflight trước', desc: 'Các phương thức ngoài GET/HEAD/POST luôn cần server trả Access-Control-Allow-Methods trước khi thực thi.', mode: 'delete', hdr: false }
+    ],
+    evTitle: 'WHATWG Fetch Standard', evSub: 'Giao thức CORS và điều kiện preflight.',
+    evText: 'Quy định các method (GET, HEAD, POST) và header an toàn (safelisted). Mọi request vượt ngoài giới hạn này đều buộc trình duyệt gửi OPTIONS preflight trước.'
+  };
+
+  function calc(mode, hdr) {
+    const needsPreflight = mode === 'delete' || hdr;
+    if (!needsPreflight) return {
+      preflight: false, trips: '1', badge: 'SIMPLE REQUEST', cls: 'ls-badge-teal',
+      rule: LOCALE === 'en' ? 'Direct send (check Allow-Origin on response)' : 'Gửi thẳng (kiểm Allow-Origin ở phản hồi)',
+      why: LOCALE === 'en' ? 'This matches a CORS simple request, so the browser skips OPTIONS and sends the request right away.' : 'Đây là simple request hợp lệ nên trình duyệt bỏ qua bước OPTIONS và gửi thẳng request.',
+      rows: [
+        { code: `1 · ${mode.toUpperCase()}`, val: 'Origin: https://app.example → 200 OK', tag: 'DIRECT', st: 'hid' }
+      ]
+    };
+    return {
+      preflight: true, trips: '2', badge: 'OPTIONS PREFLIGHT', cls: 'ls-badge-orange',
+      rule: LOCALE === 'en' ? 'Server must approve method & headers first' : 'Server phải duyệt method & header trước',
+      why: LOCALE === 'en' ? 'Because this uses a non-simple method or custom header (Authorization / JSON), the browser sends OPTIONS first to confirm permission.' : 'Do dùng method ngoài danh sách an toàn hoặc header tùy biến (Authorization / JSON), trình duyệt phải gửi OPTIONS hỏi phép trước.',
+      rows: [
+        { code: '1 · OPTIONS (Preflight)', val: `Access-Control-Request-Method: ${mode.toUpperCase()}` + (hdr ? ' · Headers: authorization, content-type' : ''), tag: 'ASK PERMISSION', st: 'exp' },
+        { code: '2 · Server 204', val: `Access-Control-Allow-Origin: https://app.example · Allow-Methods: ${mode.toUpperCase()}`, tag: 'APPROVED', st: 'skip' },
+        { code: `3 · Real ${mode.toUpperCase()}`, val: 'Actual API request executes → 200 OK', tag: 'SENT', st: 'hid' }
+      ]
+    };
+  }
+
+  const state = { mode: 'get', hdr: true, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('cr-tab-explore').textContent = T.tabExplore;
+  byId('cr-tab-studio').textContent = T.tabStudio;
+  byId('cr-btn-evidence').textContent = T.btnEvidence;
+  byId('cr-prev').textContent = T.btnPrev;
+  byId('cr-hdr-toggle').textContent = T.hdrToggle;
+  byId('cr-k1').textContent = T.k1;
+  byId('cr-k2').textContent = T.k2;
+  byId('cr-k3').textContent = T.k3;
+  byId('cr-seq-title').textContent = T.seqTitle;
+  byId('cr-ev-title').textContent = T.evTitle;
+  byId('cr-ev-sub').textContent = T.evSub;
+  byId('cr-ev-close').textContent = T.btnClose;
+  byId('cr-ev-body').textContent = T.evText;
+
+  byId('cr-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+
+  function render() {
+    const out = calc(state.mode, state.hdr);
+    document.querySelectorAll('#cr-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('cr-hdr-toggle').setAttribute('aria-pressed', String(state.hdr));
+    byId('cr-v1').textContent = out.preflight ? (LOCALE === 'en' ? 'Yes' : 'Có') : (LOCALE === 'en' ? 'No' : 'Không');
+    byId('cr-v2').textContent = out.trips;
+    byId('cr-v3').textContent = out.rule;
+    const b = byId('cr-badge'); b.textContent = out.badge; b.className = 'ls-badge mono ' + out.cls;
+
+    byId('cr-lanes').innerHTML = out.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-orange');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${r.code}</div><div class="mono" style="font-size:12px;color:var(--muted);margin-top:2px;word-break:break-all;">${r.val}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('cr-explain').textContent = out.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('cr-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('cr-step-title').textContent = s.title;
+    byId('cr-step-desc').textContent = s.desc;
+    byId('cr-prev').disabled = state.step === 0;
+    byId('cr-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('cr-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('cr-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.hdr = T.steps[state.step].hdr;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('cr-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('cr-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('cr-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('cr-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('cr-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('cr-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('cr-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('cr-hdr-toggle').addEventListener('click', () => { state.hdr = !state.hdr; render(); });
+  byId('cr-btn-evidence').addEventListener('click', () => byId('cr-ev-panel').classList.toggle('hidden'));
+  byId('cr-ev-close').addEventListener('click', () => byId('cr-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#cr-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>CORS is a browser security boundary — calling the exact same endpoint from curl or another backend bypasses it.</li><li>Simple requests (GET/POST with standard headers and safe Content-Type) skip preflight and go directly to the server.</li><li>Methods like PUT/DELETE, `application/json`, or custom headers like `Authorization` trigger an `OPTIONS` preflight check first.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>How can I reduce repeated OPTIONS preflight requests?</h3><p>Return `Access-Control-Max-Age` from the server so browsers cache the preflight approval for a set duration.</p></article><article class="ls-faq-item"><h3>Is CORS a replacement for API authentication?</h3><p>No. Non-browser clients ignore CORS entirely — always enforce authentication and authorization on the server.</p></article><article class="ls-faq-item"><h3>What changes when sending cookies cross-origin?</h3><p>The server must send `Access-Control-Allow-Credentials: true` and echo an explicit origin instead of wildcard `*`.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://fetch.spec.whatwg.org/#http-cors-protocol" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>WHATWG Fetch</strong></a> — CORS protocol &amp; preflight requests</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: Simple request vs preflight rules follow the WHATWG Fetch Standard CORS protocol.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How AI Agents Drive Physical iPhones via VoiceOver &amp; Braille</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/jwt-vs-session-cookie/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: Trade-Offs &amp; Instant Revocation</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare stateless JWTs and stateful Session Cookies: where state lives, database lookups per request, payload readability, and what happens on Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE: How It Stops Authorization Code Interception</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Fixed Window, Sliding Window, and Token Bucket rate limiting — test a boundary burst to see why Fixed Window can allow 2× traffic.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/retry-backoff-jitter/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Retry Storms: How Exponential Backoff + Jitter Save Backends</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare round trips before the first application byte across TCP + TLS 1.3, QUIC 1-RTT, and QUIC 0-RTT — including early-data replay risks.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: Stop Double-Charging on Network Retries</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

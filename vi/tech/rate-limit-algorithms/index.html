@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>So sánh thuật toán Rate Limit (429 Too Many Requests) — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan 3 thuật toán giới hạn tốc độ API: Fixed Window (bị lỗi dồn biên), Sliding Window và Token Bucket (cho phép burst có kiểm soát) kèm chuẩn HTTP 429." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/rate-limit-algorithms/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/rate-limit-algorithms/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/rate-limit-algorithms/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="So sánh thuật toán Rate Limit (429 Too Many Requests) — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan 3 thuật toán giới hạn tốc độ API: Fixed Window (bị lỗi dồn biên), Sliding Window và Token Bucket (cho phép burst có kiểm soát) kèm chuẩn HTTP 429." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/rate-limit-algorithms/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/rate-limit-algorithms.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket","description":"Khám phá trực quan 3 thuật toán giới hạn tốc độ API: Fixed Window (bị lỗi dồn biên), Sliding Window và Token Bucket (cho phép burst có kiểm soát) kèm chuẩn HTTP 429.","inLanguage":"vi","dateModified":"2026-12-30","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/rate-limit-algorithms/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"API nên trả mã lỗi gì khi khách hàng vượt giới hạn?","acceptedAnswer":{"@type":"Answer","text":"Chuẩn RFC 6585 §4 quy định mã `429 Too Many Requests`, tốt nhất đi kèm header `Retry-After` (RFC 9110 §10.2.3) để client biết chính xác khi nào nên thử lại."}},{"@type":"Question","name":"Tại sao Token Bucket được ưa chuộng hơn Fixed Window?","acceptedAnswer":{"@type":"Answer","text":"Vì nó vừa hấp thụ được lưu lượng tăng đột biến ngắn hạn (burst) nhờ dung lượng xô, vừa đảm bảo tốc độ trung bình dài hạn không vượt quá mức nạp token."}},{"@type":"Question","name":"Rate limit ở hệ thống nhiều server cần lưu state ở đâu?","acceptedAnswer":{"@type":"Answer","text":"Thường dùng bộ đếm dùng chung như Redis (với Lua script/atomic ops) hoặc thuật toán local xấp xỉ ở từng edge node tùy mức độ chính xác yêu cầu."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/rate-limit-algorithms/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 4 phút tương tác</span></div>
+      <h1>Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h1>
+      <p class="ls-lead">Khi API vượt ngưỡng, server trả HTTP 429 Too Many Requests (RFC 6585) kèm Retry-After (RFC 9110). Chọn 3 thuật toán dưới đây và thử bắn burst ở ranh giới phút để thấy tại sao Fixed Window để lọt gấp đôi hạn mức.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="rl-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="rl-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="rl-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="rl-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="rl-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="rl-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="rl-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="rl-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="rl-prev" class="sim-btn-ghost"></button>
+        <button id="rl-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="rl-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="rl-mode-group"></div>
+      <button id="rl-burst-toggle" class="sim-choice accent-orange" aria-pressed="true" style="font-weight:700;"></button>
+    </div>
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="rl-k1"></div><div class="sim-readout-v mono" id="rl-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="rl-k2"></div><div class="sim-readout-v mono" id="rl-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="rl-k3"></div><div class="sim-readout-v" id="rl-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <div class="sim-toolbar">
+      <strong style="font-size:14px;" id="rl-title"></strong>
+      <span id="rl-badge" class="ls-badge mono"></span>
+    </div>
+    <div id="rl-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="rl-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="rl-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="rl-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="rl-ev-sub"></div>
+      </div>
+      <button id="rl-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div class="ls-grid-2" id="rl-ev-grid"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    burstBtn: 'Boundary burst (10 at 0:55 + 10 at 1:05)',
+    k1: 'Quota (limit)', k2: 'Accepted in 10s spike', k3: 'Boundary safety',
+    title: 'Admission outcome across the minute boundary',
+    modes: [
+      { id: 'fixed', label: 'Fixed Window', quota: '10 req / min', safety: 'Poor (allows 2× burst)',
+        steady: { acc: '10 / 10', badge: '200 OK', cls: 'ls-badge-teal', why: 'Evenly spaced traffic stays safely within the 10 req/min counter.', rows: [
+          { k: '0:10 – 0:50', v: '10 requests evenly spread → all allowed', tag: '10 ALLOW', st: 'hid' }
+        ]},
+        burst: { acc: '20 / 20 (2× LIMIT!)', badge: 'EDGE SPIKE', cls: 'ls-badge-ember', why: 'Counter resets sharply at 1:00! So 10 requests at 0:55 plus 10 at 1:05 BOTH pass — letting 20 requests through in just 10 seconds.', rows: [
+          { k: '0:55 (Window 1)', v: 'Counter: 0 → 10 (limit reached)', tag: '10 ALLOW', st: 'exp' },
+          { k: '1:00 Reset!', v: 'Counter wiped back to 0', tag: 'RESET', st: 'skip' },
+          { k: '1:05 (Window 2)', v: 'Counter: 0 → 10 (10 MORE pass!)', tag: '20 IN 10s!', st: 'exp' }
+        ]}
+      },
+      { id: 'sliding', label: 'Sliding Window', quota: '10 req / rolling 60s', safety: 'High (smooth edge)',
+        steady: { acc: '10 / 10', badge: '200 OK', cls: 'ls-badge-teal', why: 'Requests remain evenly spaced within any rolling 60-second span.', rows: [
+          { k: 'Any 60s span', v: '10 requests → all allowed', tag: '10 ALLOW', st: 'hid' }
+        ]},
+        burst: { acc: '10 allow · 10 → 429', badge: 'PROTECTED', cls: 'ls-badge-teal', why: 'At 1:05 the rolling window still counts the 10 requests from 0:55, immediately rejecting the extra burst with HTTP 429.', rows: [
+          { k: '0:55', v: '10 requests recorded in rolling window', tag: '10 ALLOW', st: 'hid' },
+          { k: '1:05 (rolling 0:05–1:05)', v: 'Still sees 10 recent hits → returns 429 + Retry-After', tag: '429 BLOCKED', st: 'skip' }
+        ]}
+      },
+      { id: 'bucket', label: 'Token Bucket', quota: 'Cap 10 · Refill 1/6s', safety: 'Controlled burst',
+        steady: { acc: '10 / 10', badge: '200 OK', cls: 'ls-badge-teal', why: 'Tokens refill steadily at 1 every 6s, keeping smooth traffic flowing.', rows: [
+          { k: 'Steady flow', v: '1 token spent, 1 refilled every 6s', tag: 'SMOOTH', st: 'hid' }
+        ]},
+        burst: { acc: '11 allow · 9 → 429', badge: 'BOUNDED BURST', cls: 'ls-badge-cobalt', why: 'Bucket absorbs the first 10-request burst, refills ~1 token over 10s, and rejects the remaining 9 with HTTP 429.', rows: [
+          { k: '0:55', v: 'Bucket drains 10 → 0 tokens (allowed)', tag: '10 ALLOW', st: 'hid' },
+          { k: '1:05 (+10s)', v: 'Only ~1 token refilled → 1 allowed, 9 → 429', tag: '9 → 429', st: 'skip' }
+        ]}
+      }
+    ],
+    steps: [
+      { title: 'Fixed Window leaks 2× at the boundary', desc: 'Ten requests at 0:55 and ten at 1:05 both pass when the counter resets at 1:00.', mode: 'fixed', burst: true },
+      { title: 'Sliding Window blocks the edge spike', desc: 'Looking back a full rolling 60 seconds catches the 0:55 burst and returns HTTP 429.', mode: 'sliding', burst: true },
+      { title: 'Token Bucket caps burst and refill rate', desc: 'Draining the bucket absorbs one short spike while strictly pacing follow-up requests.', mode: 'bucket', burst: true }
+    ],
+    evTitle: 'Primary Standards', evSub: 'HTTP rate-limiting response headers.',
+    evidence: [
+      { title: 'RFC 6585 · §4 HTTP 429', color: 'var(--orange)', text: 'Defines status code `429 Too Many Requests` for rate-limited APIs.' },
+      { title: 'RFC 9110 · §10.2.3 Retry-After', color: 'var(--teal)', text: 'Tells the client how long to wait (seconds or HTTP-date) before retrying.' }
+    ]
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    burstBtn: 'Bắn dồn biên (10 lúc 0:55 + 10 lúc 1:05)',
+    k1: 'Hạn mức (quota)', k2: 'Số req lọt trong 10 giây', k3: 'An toàn ở ranh giới',
+    title: 'Kết quả nhận request khi đi qua ranh giới phút',
+    modes: [
+      { id: 'fixed', label: 'Fixed Window', quota: '10 req / phút', safety: 'Kém (có thể lọt 2×)',
+        steady: { acc: '10 / 10', badge: '200 OK', cls: 'ls-badge-teal', why: 'Traffic đều đặn nằm gọn trong giới hạn 10 req/phút.', rows: [
+          { k: '0:10 – 0:50', v: '10 request rải đều → cho qua hết', tag: '10 CHO QUA', st: 'hid' }
+        ]},
+        burst: { acc: '20 / 20 (GẤP ĐÔI!)', badge: 'LỖI DỒN BIÊN', cls: 'ls-badge-ember', why: 'Bộ đếm reset cứng lúc 1:00! Nên 10 req lúc 0:55 cộng 10 req lúc 1:05 đều qua cửa — 20 req lọt trong chỉ 10 giây.', rows: [
+          { k: '0:55 (Cửa sổ 1)', v: 'Counter: 0 → 10 (chạm trần)', tag: '10 CHO QUA', st: 'exp' },
+          { k: '1:00 Reset!', v: 'Counter bị xóa về 0', tag: 'RESET', st: 'skip' },
+          { k: '1:05 (Cửa sổ 2)', v: 'Counter: 0 → 10 (thêm 10 req nữa lọt!)', tag: '20 TRONG 10s!', st: 'exp' }
+        ]}
+      },
+      { id: 'sliding', label: 'Sliding Window', quota: '10 req / 60s trượt', safety: 'Cao (chặn dồn biên)',
+        steady: { acc: '10 / 10', badge: '200 OK', cls: 'ls-badge-teal', why: 'Traffic rải đều luôn thỏa mãn mọi cửa sổ trượt 60 giây.', rows: [
+          { k: 'Mọi khoảng 60s', v: '10 request → cho qua hết', tag: '10 CHO QUA', st: 'hid' }
+        ]},
+        burst: { acc: '10 qua · 10 → 429', badge: 'ĐÃ BẢO VỆ', cls: 'ls-badge-teal', why: 'Tại 1:05, cửa sổ trượt vẫn tính đủ 10 request lúc 0:55 nên chặn ngay loạt mới bằng HTTP 429.', rows: [
+          { k: '0:55', v: 'Ghi nhận 10 request trong cửa sổ trượt', tag: '10 CHO QUA', st: 'hid' },
+          { k: '1:05 (0:05–1:05)', v: 'Vẫn còn đủ 10 req cũ → trả 429 + Retry-After', tag: 'CHẶN 429', st: 'skip' }
+        ]}
+      },
+      { id: 'bucket', label: 'Token Bucket', quota: 'Xô 10 · Nạp 1/6s', safety: 'Burst có kiểm soát',
+        steady: { acc: '10 / 10', badge: '200 OK', cls: 'ls-badge-teal', why: 'Token được nạp đều mỗi 6 giây, traffic mượt đi qua ổn định.', rows: [
+          { k: 'Nhịp ổn định', v: 'Dùng 1 token, nạp lại 1 mỗi 6s', tag: 'MƯỢT', st: 'hid' }
+        ]},
+        burst: { acc: '11 qua · 9 → 429', badge: 'KIỂM SOÁT BURST', cls: 'ls-badge-cobalt', why: 'Xô hấp thụ được cú burst 10 req đầu tiên, sau 10s chỉ kịp nạp ~1 token nên 9 req còn lại bị trả 429.', rows: [
+          { k: '0:55', v: 'Xô tụt 10 → 0 token (cho qua)', tag: '10 CHO QUA', st: 'hid' },
+          { k: '1:05 (+10s)', v: 'Chỉ nạp ~1 token → 1 qua, 9 bị 429', tag: '9 → 429', st: 'skip' }
+        ]}
+      }
+    ],
+    steps: [
+      { title: 'Fixed Window để lọt gấp đôi ở biên', desc: '10 req lúc 0:55 và 10 req lúc 1:05 đều qua cửa vì bộ đếm reset cứng lúc 1:00.', mode: 'fixed', burst: true },
+      { title: 'Sliding Window chặn cú dồn biên', desc: 'Nhìn lùi 60 giây trượt phát hiện đủ 10 req cũ và trả ngay HTTP 429.', mode: 'sliding', burst: true },
+      { title: 'Token Bucket giới hạn burst & tốc độ trung bình', desc: 'Cho phép một nhịp tăng đột biến ngắn nhưng hãm chặt các request tiếp theo.', mode: 'bucket', burst: true }
+    ],
+    evTitle: 'Tiêu chuẩn gốc', evSub: 'Mã trạng thái & header chuẩn HTTP cho rate limit.',
+    evidence: [
+      { title: 'RFC 6585 · §4 HTTP 429', color: 'var(--orange)', text: 'Định nghĩa mã `429 Too Many Requests` khi vượt hạn mức API.' },
+      { title: 'RFC 9110 · §10.2.3 Retry-After', color: 'var(--teal)', text: 'Cho client biết cần chờ bao lâu trước khi gửi lại request.' }
+    ]
+  };
+
+  const state = { mode: 'fixed', burst: true, view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('rl-tab-explore').textContent = T.tabExplore;
+  byId('rl-tab-studio').textContent = T.tabStudio;
+  byId('rl-btn-evidence').textContent = T.btnEvidence;
+  byId('rl-prev').textContent = T.btnPrev;
+  byId('rl-burst-toggle').textContent = T.burstBtn;
+  byId('rl-k1').textContent = T.k1;
+  byId('rl-k2').textContent = T.k2;
+  byId('rl-k3').textContent = T.k3;
+  byId('rl-title').textContent = T.title;
+  byId('rl-ev-title').textContent = T.evTitle;
+  byId('rl-ev-sub').textContent = T.evSub;
+  byId('rl-ev-close').textContent = T.btnClose;
+
+  byId('rl-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+  byId('rl-ev-grid').innerHTML = T.evidence.map(e =>
+    `<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"><div class="mono" style="font-weight:700;color:${e.color};margin-bottom:4px;">${e.title}</div><div style="color:var(--muted);">${e.text}</div></div>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    const out = state.burst ? m.burst : m.steady;
+    document.querySelectorAll('#rl-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    byId('rl-burst-toggle').setAttribute('aria-pressed', String(state.burst));
+    byId('rl-v1').textContent = m.quota;
+    byId('rl-v2').textContent = out.acc;
+    byId('rl-v3').textContent = m.safety;
+    const b = byId('rl-badge'); b.textContent = out.badge; b.className = 'ls-badge mono ' + out.cls;
+
+    byId('rl-rows').innerHTML = out.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-ember');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${r.k}</div><div style="font-size:13px;color:var(--muted);margin-top:2px;">${r.v}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('rl-explain').textContent = out.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('rl-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('rl-step-title').textContent = s.title;
+    byId('rl-step-desc').textContent = s.desc;
+    byId('rl-prev').disabled = state.step === 0;
+    byId('rl-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('rl-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('rl-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    state.burst = T.steps[state.step].burst;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('rl-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('rl-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('rl-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('rl-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('rl-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('rl-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('rl-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('rl-burst-toggle').addEventListener('click', () => { state.burst = !state.burst; render(); });
+  byId('rl-btn-evidence').addEventListener('click', () => byId('rl-ev-panel').classList.toggle('hidden'));
+  byId('rl-ev-close').addEventListener('click', () => byId('rl-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#rl-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Fixed Window đơn giản nhất nhưng có lỗi kinh điển: bắn đủ hạn mức cuối phút 1 + đầu phút 2 sẽ cho lọt tới 2× traffic trong vài giây.</li><li>Sliding Window (Counter/Log) tính mượt qua ranh giới cửa sổ để chặn đứng cú dồn biên (boundary spike).</li><li>Token Bucket cấp token đều đặn theo tốc độ cố định và cho phép burst ngắn có kiểm soát — rất phổ biến ở API gateway và cloud.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về Rate Limiting</h2>
+      <article class="ls-faq-item"><h3>API nên trả mã lỗi gì khi khách hàng vượt giới hạn?</h3><p>Chuẩn RFC 6585 §4 quy định mã `429 Too Many Requests`, tốt nhất đi kèm header `Retry-After` (RFC 9110 §10.2.3) để client biết chính xác khi nào nên thử lại.</p></article><article class="ls-faq-item"><h3>Tại sao Token Bucket được ưa chuộng hơn Fixed Window?</h3><p>Vì nó vừa hấp thụ được lưu lượng tăng đột biến ngắn hạn (burst) nhờ dung lượng xô, vừa đảm bảo tốc độ trung bình dài hạn không vượt quá mức nạp token.</p></article><article class="ls-faq-item"><h3>Rate limit ở hệ thống nhiều server cần lưu state ở đâu?</h3><p>Thường dùng bộ đếm dùng chung như Redis (với Lua script/atomic ops) hoặc thuật toán local xấp xỉ ở từng edge node tùy mức độ chính xác yêu cầu.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc6585#section-4" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 6585</strong></a> — §4 — 429 Too Many Requests</li><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-10.2.3" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — §10.2.3 — Retry-After Header</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: Số liệu 10 request/phút trong mô phỏng mang tính minh họa (illustrative) để dễ quan sát hiện tượng dồn biên; mã HTTP 429 và header Retry-After theo chuẩn RFC 6585 và RFC 9110.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Bài liên quan cùng chủ đề</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Tại sao trình duyệt gửi OPTIONS (CORS Preflight) trước khi gọi API?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan khi nào trình duyệt gửi CORS Preflight OPTIONS, khi nào bỏ qua (simple request), và tại sao lỗi CORS xảy ra ở trình duyệt chứ không phải curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan Forward Proxy và Reverse Proxy theo RFC 9110: đứng về phía ai, ẩn IP của bên nào, xử lý TLS, cân bằng tải và header Forwarded ra sao.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC) khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan HTTP/1.1, HTTP/2 (TCP) và HTTP/3 (QUIC/UDP): bật thử tình huống mất 1 gói tin để thấy rõ Head-of-Line Blocking và cách QUIC tách luồng độc lập.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Cách AI Agent điều khiển iPhone thật bằng VoiceOver &amp; Braille Display</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Giải thích trực quan cách dự án niw/MobileAutomation dùng Raspberry Pi Pico giả lập màn hình Braille và HID AssistiveTouch trên iOS: nhận lệnh 2 chiều và stream trạng thái màn hình.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/jwt-vs-session-cookie/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: khác nhau thế nào &amp; khi nào nên dùng?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa JWT (stateless token) và Session Cookie (stateful): lưu trạng thái ở đâu, tra cứu DB mỗi request, và thu hồi quyền ngay khi bấm Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE hoạt động thế nào &amp; chặn đánh cắp Code ra sao?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan luồng OAuth 2.0 Authorization Code + PKCE: code_verifier, code_challenge (SHA-256) và điều gì xảy ra khi kẻ tấn công chặn được Authorization Code.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/retry-backoff-jitter/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Retry storm: Exponential Backoff + Jitter cứu backend thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách hàng trăm client retry đồng loạt đánh sập backend (thundering herd) và cách Exponential Backoff + Full Jitter rải đều tải hồi phục.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP 3-Way Handshake vs QUIC 1-RTT &amp; 0-RTT khác gì nhau?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan số vòng RTT trước khi gửi byte dữ liệu đầu tiên giữa TCP + TLS 1.3, QUIC 1-RTT và QUIC 0-RTT — kèm rủi ro Replay Attack của dữ liệu sớm.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: làm sao không trừ tiền 2 lần khi retry?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách thiết kế Idempotency-Key cho webhook/POST API: chuyện gì xảy ra khi mạng timeout và nhà cung cấp gửi lại đúng sự kiện thanh toán đó lần thứ 2.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: chọn cách real-time nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Short Polling, Server-Sent Events (SSE) và WebSocket (RFC 6455): hướng dữ liệu, overhead HTTP, tự kết nối lại và ứng dụng thực tế.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

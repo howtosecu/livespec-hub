@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giải thích Retry, Exponential Backoff &amp; Full Jitter — LiveSpec</title>
+  <meta name="description" content="Khám phá trực quan cách hàng trăm client retry đồng loạt đánh sập backend (thundering herd) và cách Exponential Backoff + Full Jitter rải đều tải hồi phục." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/vi/tech/retry-backoff-jitter/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/retry-backoff-jitter/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/retry-backoff-jitter/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="Giải thích Retry, Exponential Backoff &amp; Full Jitter — LiveSpec" />
+  <meta property="og:description" content="Khám phá trực quan cách hàng trăm client retry đồng loạt đánh sập backend (thundering herd) và cách Exponential Backoff + Full Jitter rải đều tải hồi phục." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/vi/tech/retry-backoff-jitter/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/retry-backoff-jitter.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Retry storm: Exponential Backoff + Jitter cứu backend thế nào?","description":"Khám phá trực quan cách hàng trăm client retry đồng loạt đánh sập backend (thundering herd) và cách Exponential Backoff + Full Jitter rải đều tải hồi phục.","inLanguage":"vi","dateModified":"2026-12-30","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/vi/tech/retry-backoff-jitter/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Có phải request HTTP nào cũng retry an toàn không?","acceptedAnswer":{"@type":"Answer","text":"Không. Theo RFC 9110 §9.2.2, chỉ các phương thức idempotent (GET, HEAD, PUT, DELETE) mới retry mặc định an toàn; POST cần `Idempotency-Key` để tránh ghi trùng."}},{"@type":"Question","name":"Full Jitter khác Exponential Backoff thường ở chỗ nào?","acceptedAnswer":{"@type":"Answer","text":"Backoff thường chờ đúng `base * 2^attempt`; Full Jitter chọn ngẫu nhiên trong `[0, base * 2^attempt]` để rải đều thời điểm retry của hàng trăm client."}},{"@type":"Question","name":"Khi server trả HTTP 429/503 có `Retry-After` thì client nên làm gì?","acceptedAnswer":{"@type":"Answer","text":"Ưu tiên tôn trọng giá trị `Retry-After` (RFC 9110 §10.2.3) thay vì tự ý retry sớm hơn."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/vi/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/vi/">Trang chủ</a>
+        <a class="ls-chip" href="/livespec-hub/en/tech/retry-backoff-jitter/">EN</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 3 phút tương tác</span></div>
+      <h1>Retry storm: Exponential Backoff + Jitter cứu backend thế nào?</h1>
+      <p class="ls-lead">Khi API chập chờn 1 giây, nếu mọi client đều retry cố định sau đúng 2 giây, chúng sẽ dội lại cùng lúc (thundering herd). Bấm đổi chiến lược bên dưới để thấy rõ lịch retry của 100 client giãn ra ra sao khi thêm Backoff và Jitter.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "vi";</script>
+    <div class="sim-stack" id="rb-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="rb-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="rb-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="rb-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="rb-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="rb-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="rb-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="rb-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="rb-prev" class="sim-btn-ghost"></button>
+        <button id="rb-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="rb-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="rb-mode-group"></div>
+      <span id="rb-badge" class="ls-badge mono"></span>
+    </div>
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="rb-k1"></div><div class="sim-readout-v mono" id="rb-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="rb-k2"></div><div class="sim-readout-v mono" id="rb-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="rb-k3"></div><div class="sim-readout-v" id="rb-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="rb-title"></strong>
+    <div id="rb-bars" style="display:flex;flex-direction:column;gap:10px;"></div>
+    <div id="rb-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="rb-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="rb-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="rb-ev-sub"></div>
+      </div>
+      <button id="rb-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div id="rb-ev-body" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Delay formula', k2: 'Peak simultaneous retries', k3: 'Backend recovery',
+    title: 'Retry arrival spikes across 100 failed clients (0s → 8s)',
+    modes: [
+      { id: 'fixed', label: 'Fixed Delay (2s)', formula: 'sleep = 2s', peak: '100 req/s spike', rec: 'Poor (thundering herd)', badge: 'STORM', cls: 'ls-badge-ember',
+        why: 'Every client sleeps for exactly 2 seconds and slams the backend together at t=2s, t=4s, t=6s, and t=8s.',
+        bins: [ { t: 't = 2s', n: 100, c: 'var(--ember)' }, { t: 't = 4s', n: 100, c: 'var(--ember)' }, { t: 't = 6s', n: 100, c: 'var(--ember)' }, { t: 't = 8s', n: 100, c: 'var(--ember)' } ]
+      },
+      { id: 'backoff', label: 'Exponential Backoff', formula: 'sleep = 1s × 2^n', peak: '100 req/s spike (wider gaps)', rec: 'Medium (still synced)', badge: 'SYNCED WAVES', cls: 'ls-badge-orange',
+        why: 'Gaps double (1s, 2s, 4s, 8s), lowering average load — yet clients that failed together still retry together in synchronized spikes.',
+        bins: [ { t: 't = 1s', n: 100, c: 'var(--orange)' }, { t: 't = 2s', n: 100, c: 'var(--orange)' }, { t: 't = 4s', n: 100, c: 'var(--orange)' }, { t: 't = 8s', n: 100, c: 'var(--orange)' } ]
+      },
+      { id: 'jitter', label: 'Backoff + Full Jitter', formula: 'rand(0, 1s × 2^n)', peak: '~18–26 req/s (smoothed)', rec: 'High (smooth recovery)', badge: 'SPREAD OUT', cls: 'ls-badge-teal',
+        why: 'Randomizing delays within `[0, cap]` breaks synchronization completely, letting the backend recover smoothly.',
+        bins: [ { t: 't = 0–2s', n: 24, c: 'var(--teal)' }, { t: 't = 2–4s', n: 26, c: 'var(--teal)' }, { t: 't = 4–6s', n: 22, c: 'var(--teal)' }, { t: 't = 6–8s', n: 18, c: 'var(--teal)' } ]
+      }
+    ],
+    steps: [
+      { title: 'Fixed retries create endless waves', desc: 'All 100 clients hit at t=2s, 4s, 6s, and 8s simultaneously — keeping the outage alive.', mode: 'fixed' },
+      { title: 'Exponential Backoff widens the gap', desc: 'Retries slow down geometrically, yet clients still arrive in locked spikes.', mode: 'backoff' },
+      { title: 'Full Jitter flattens the spike', desc: 'Random sleep spreads those 100 retries out smoothly so the server can catch its breath.', mode: 'jitter' }
+    ],
+    evTitle: 'RFC 9110 Guidance', evSub: 'Idempotency & Retry-After.',
+    evText: 'RFC 9110 §9.2.2 defines which HTTP methods are idempotent (safe to retry), and §10.2.3 defines `Retry-After` so servers can tell clients when to retry.'
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Công thức thời gian chờ', k2: 'Đỉnh tải dội lại cùng lúc', k3: 'Khả năng hồi phục server',
+    title: 'Phân bố tải retry của 100 client bị lỗi (0s → 8s)',
+    modes: [
+      { id: 'fixed', label: 'Chờ cố định (2s)', formula: 'sleep = 2s', peak: 'Đỉnh 100 req/s', rec: 'Kém (dội bão retry)', badge: 'BÃO RETRY', cls: 'ls-badge-ember',
+        why: 'Cả 100 client đều chờ đúng 2 giây rồi đồng loạt dội lại server tại t=2s, 4s, 6s và 8s.',
+        bins: [ { t: 't = 2s', n: 100, c: 'var(--ember)' }, { t: 't = 4s', n: 100, c: 'var(--ember)' }, { t: 't = 6s', n: 100, c: 'var(--ember)' }, { t: 't = 8s', n: 100, c: 'var(--ember)' } ]
+      },
+      { id: 'backoff', label: 'Exponential Backoff', formula: 'sleep = 1s × 2^n', peak: 'Đỉnh 100 req/s (thưa dần)', rec: 'Trung bình (vẫn đồng bộ)', badge: 'TRÙNG SÓNG', cls: 'ls-badge-orange',
+        why: 'Khoảng nghỉ giãn gấp đôi (1s, 2s, 4s, 8s) nhưng các client rớt cùng lúc vẫn quay lại cùng đúng một tích tắc.',
+        bins: [ { t: 't = 1s', n: 100, c: 'var(--orange)' }, { t: 't = 2s', n: 100, c: 'var(--orange)' }, { t: 't = 4s', n: 100, c: 'var(--orange)' }, { t: 't = 8s', n: 100, c: 'var(--orange)' } ]
+      },
+      { id: 'jitter', label: 'Backoff + Full Jitter', formula: 'rand(0, 1s × 2^n)', peak: '~18–26 req/s (trải đều)', rec: 'Cao (hồi phục mượt)', badge: 'ĐÃ GIÃN TẢI', cls: 'ls-badge-teal',
+        why: 'Ngẫu nhiên hóa thời gian chờ trong `[0, cap]` phá vỡ hoàn toàn sự đồng bộ, giúp backend kịp hồi phục.',
+        bins: [ { t: 't = 0–2s', n: 24, c: 'var(--teal)' }, { t: 't = 2–4s', n: 26, c: 'var(--teal)' }, { t: 't = 4–6s', n: 22, c: 'var(--teal)' }, { t: 't = 6–8s', n: 18, c: 'var(--teal)' } ]
+      }
+    ],
+    steps: [
+      { title: 'Retry cố định tạo bão sóng liên tục', desc: 'Cả 100 client dội lại cùng lúc tại 2s, 4s, 6s, 8s khiến server khó gượng dậy.', mode: 'fixed' },
+      { title: 'Exponential Backoff giãn nhịp', desc: 'Khoảng chờ tăng cấp số nhân nhưng các client vẫn dội thành từng đợt trùng nhau.', mode: 'backoff' },
+      { title: 'Full Jitter san phẳng đỉnh tải', desc: 'Ngẫu nhiên hóa độ trễ giúp 100 request trải đều ra theo thời gian.', mode: 'jitter' }
+    ],
+    evTitle: 'Dẫn chứng RFC 9110', evSub: 'Tính idempotent và header Retry-After.',
+    evText: 'RFC 9110 §9.2.2 quy định các method idempotent an toàn khi retry, và §10.2.3 định nghĩa header `Retry-After` để server chỉ định thời điểm thử lại.'
+  };
+
+  const state = { mode: 'jitter', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('rb-tab-explore').textContent = T.tabExplore;
+  byId('rb-tab-studio').textContent = T.tabStudio;
+  byId('rb-btn-evidence').textContent = T.btnEvidence;
+  byId('rb-prev').textContent = T.btnPrev;
+  byId('rb-k1').textContent = T.k1;
+  byId('rb-k2').textContent = T.k2;
+  byId('rb-k3').textContent = T.k3;
+  byId('rb-title').textContent = T.title;
+  byId('rb-ev-title').textContent = T.evTitle;
+  byId('rb-ev-sub').textContent = T.evSub;
+  byId('rb-ev-close').textContent = T.btnClose;
+  byId('rb-ev-body').textContent = T.evText;
+
+  byId('rb-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#rb-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const b = byId('rb-badge'); b.textContent = m.badge; b.className = 'ls-badge mono ' + m.cls;
+    byId('rb-v1').textContent = m.formula;
+    byId('rb-v2').textContent = m.peak;
+    byId('rb-v3').textContent = m.rec;
+
+    byId('rb-bars').innerHTML = m.bins.map(bin => `
+      <div style="display:grid;grid-template-columns:80px 1fr 64px;gap:10px;align-items:center;">
+        <span class="mono" style="font-size:12px;color:var(--muted);">${bin.t}</span>
+        <div style="height:18px;background:var(--surface-alt);border-radius:999px;overflow:hidden;border:1px solid var(--border);">
+          <div style="height:100%;width:${bin.n}%;background:${bin.c};border-radius:999px;transition:width 240ms ease;"></div>
+        </div>
+        <span class="mono" style="font-size:12px;font-weight:700;text-align:right;">${bin.n} req</span>
+      </div>
+    `).join('');
+    byId('rb-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('rb-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('rb-step-title').textContent = s.title;
+    byId('rb-step-desc').textContent = s.desc;
+    byId('rb-prev').disabled = state.step === 0;
+    byId('rb-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('rb-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('rb-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('rb-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('rb-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('rb-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('rb-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('rb-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('rb-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('rb-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('rb-btn-evidence').addEventListener('click', () => byId('rb-ev-panel').classList.toggle('hidden'));
+  byId('rb-ev-close').addEventListener('click', () => byId('rb-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#rb-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Tóm tắt cốt lõi</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Retry cố định (fixed delay) khiến toàn bộ client thất bại cùng lúc sẽ đồng loạt dội lại server đang yếu.</li><li>Exponential Backoff (1s → 2s → 4s → 8s…) giãn dần áp lực nhưng vẫn để các client xếp thành từng đợt sóng trùng nhau.</li><li>Thêm Jitter (ngẫu nhiên hóa thời gian chờ) phá vỡ sự đồng bộ đó, giúp tải hồi phục trải phẳng và an toàn hơn nhiều.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Câu hỏi thường gặp về Retry &amp; Jitter</h2>
+      <article class="ls-faq-item"><h3>Có phải request HTTP nào cũng retry an toàn không?</h3><p>Không. Theo RFC 9110 §9.2.2, chỉ các phương thức idempotent (GET, HEAD, PUT, DELETE) mới retry mặc định an toàn; POST cần `Idempotency-Key` để tránh ghi trùng.</p></article><article class="ls-faq-item"><h3>Full Jitter khác Exponential Backoff thường ở chỗ nào?</h3><p>Backoff thường chờ đúng `base * 2^attempt`; Full Jitter chọn ngẫu nhiên trong `[0, base * 2^attempt]` để rải đều thời điểm retry của hàng trăm client.</p></article><article class="ls-faq-item"><h3>Khi server trả HTTP 429/503 có `Retry-After` thì client nên làm gì?</h3><p>Ưu tiên tôn trọng giá trị `Retry-After` (RFC 9110 §10.2.3) thay vì tự ý retry sớm hơn.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Tiêu chuẩn & tài liệu tham khảo</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.2.2" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — §9.2.2 Idempotent Methods &amp; §10.2.3 Retry-After</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Lưu ý: Đường phân bố 100 client retry là mô phỏng minh họa (illustrative) để làm rõ hiện tượng đồng bộ thundering herd; nguyên tắc idempotency và Retry-After tuân theo RFC 9110.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Bài liên quan cùng chủ đề</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/vi/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Tại sao trình duyệt gửi OPTIONS (CORS Preflight) trước khi gọi API?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan khi nào trình duyệt gửi CORS Preflight OPTIONS, khi nào bỏ qua (simple request), và tại sao lỗi CORS xảy ra ở trình duyệt chứ không phải curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DNS truyền thống vs DoT vs DoH khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa DNS chữ rõ (UDP/53), DNS over TLS (DoT, TCP/853) và DNS over HTTPS (DoH, HTTPS/443): mã hóa, nhận diện cổng và khả năng chống chặn.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan Forward Proxy và Reverse Proxy theo RFC 9110: đứng về phía ai, ẩn IP của bên nào, xử lý TLS, cân bằng tải và header Forwarded ra sao.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa HTTP Proxy, HTTP CONNECT tunnel và SOCKS5 (RFC 1928): hỗ trợ TCP/UDP, đọc header ứng dụng, và trường hợp nào nên chọn loại nào.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC) khác nhau thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan HTTP/1.1, HTTP/2 (TCP) và HTTP/3 (QUIC/UDP): bật thử tình huống mất 1 gói tin để thấy rõ Head-of-Line Blocking và cách QUIC tách luồng độc lập.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Cách AI Agent điều khiển iPhone thật bằng VoiceOver &amp; Braille Display</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Giải thích trực quan cách dự án niw/MobileAutomation dùng Raspberry Pi Pico giả lập màn hình Braille và HID AssistiveTouch trên iOS: nhận lệnh 2 chiều và stream trạng thái màn hình.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">DPI nhà mạng ISP hoạt động như thế nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách Deep Packet Inspection (DPI) đọc gói tin L3, L4, L7; tại sao HTTPS TLS 1.3 vẫn lộ SNI; và cách DoH, ECH, VPN hạn chế tầm nhìn của ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/jwt-vs-session-cookie/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: khác nhau thế nào &amp; khi nào nên dùng?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa JWT (stateless token) và Session Cookie (stateful): lưu trạng thái ở đâu, tra cứu DB mỗi request, và thu hồi quyền ngay khi bấm Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE hoạt động thế nào &amp; chặn đánh cắp Code ra sao?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan luồng OAuth 2.0 Authorization Code + PKCE: code_verifier, code_challenge (SHA-256) và điều gì xảy ra khi kẻ tấn công chặn được Authorization Code.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan 3 thuật toán giới hạn tốc độ API: Fixed Window (bị lỗi dồn biên), Sliding Window và Token Bucket (cho phép burst có kiểm soát) kèm chuẩn HTTP 429.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP 3-Way Handshake vs QUIC 1-RTT &amp; 0-RTT khác gì nhau?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan số vòng RTT trước khi gửi byte dữ liệu đầu tiên giữa TCP + TLS 1.3, QUIC 1-RTT và QUIC 0-RTT — kèm rủi ro Replay Attack của dữ liệu sớm.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: làm sao không trừ tiền 2 lần khi retry?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan cách thiết kế Idempotency-Key cho webhook/POST API: chuyện gì xảy ra khi mạng timeout và nhà cung cấp gửi lại đúng sự kiện thanh toán đó lần thứ 2.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: chọn cách real-time nào?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Khám phá trực quan sự khác biệt giữa Short Polling, Server-Sent Events (SSE) và WebSocket (RFC 6455): hướng dữ liệu, overhead HTTP, tự kết nối lại và ứng dụng thực tế.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Không chỉ đọc tài liệu — hãy bấm thử.</span>
+    <span>Mô phỏng tương tác có dẫn chứng tiêu chuẩn gốc</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

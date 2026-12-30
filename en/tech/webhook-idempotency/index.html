@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Webhook Idempotency &amp; Duplicate Event Handling — LiveSpec</title>
+  <meta name="description" content="Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/webhook-idempotency/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/webhook-idempotency/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/webhook-idempotency/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="Webhook Idempotency &amp; Duplicate Event Handling — LiveSpec" />
+  <meta property="og:description" content="Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/webhook-idempotency/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/webhook-idempotency.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Webhook Idempotency: Stop Double-Charging on Network Retries","description":"Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once.","inLanguage":"en","dateModified":"2026-12-30","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/webhook-idempotency/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which status code should I return for a duplicate webhook?","acceptedAnswer":{"@type":"Answer","text":"Return `200 OK` (not `500`) so the sender stops retrying an event that you already processed successfully."}},{"@type":"Question","name":"Why isn't `SELECT` followed by `INSERT` safe enough?","acceptedAnswer":{"@type":"Answer","text":"Concurrent retries can both pass the check before either inserts (race condition). Enforce a database UNIQUE constraint on `event_id`."}},{"@type":"Question","name":"How does this relate to HTTP idempotency?","acceptedAnswer":{"@type":"Answer","text":"RFC 9110 §9.2.2 defines idempotent methods as having the same intended effect when repeated. An `Idempotency-Key` brings that guarantee to `POST`."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/webhook-idempotency/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 3 min interactive</span></div>
+      <h1>Webhook Idempotency: Stop Double-Charging on Network Retries</h1>
+      <p class="ls-lead">Webhook providers commonly guarantee at-least-once delivery, meaning duplicate events happen whenever an ACK times out. Toggle Idempotency-Key below to watch the difference between double-charging and safe deduplication.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="wh-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="wh-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="wh-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="wh-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="wh-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="wh-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="wh-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="wh-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="wh-prev" class="sim-btn-ghost"></button>
+        <button id="wh-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="wh-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="wh-mode-group"></div>
+      <span id="wh-badge" class="ls-badge mono"></span>
+    </div>
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="wh-k1"></div><div class="sim-readout-v mono" id="wh-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="wh-k2"></div><div class="sim-readout-v mono" id="wh-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="wh-k3"></div><div class="sim-readout-v mono" id="wh-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="wh-title"></strong>
+    <div id="wh-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div id="wh-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="wh-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="wh-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="wh-ev-sub"></div>
+      </div>
+      <button id="wh-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div id="wh-ev-body" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (2 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Webhook deliveries received', k2: 'Total charged (sample $20)', k3: 'DB dedupe key',
+    title: 'Event trace: evt_9001 delivered twice after timeout',
+    modes: [
+      { id: 'naive', label: 'No Idempotency (buggy)', badge: 'DOUBLE CHARGE!', cls: 'ls-badge-ember',
+        deliveries: '2 (1 original + 1 retry)', charged: '$40 (2× charged!)', key: 'None',
+        why: 'The sender never received the first 200 ACK due to a timeout, so it retried `evt_9001`. Without a UNIQUE check, your handler ran the charge twice!',
+        rows: [
+          { k: '1 · POST /webhook (evt_9001)', v: 'Charges $20 → ACK lost in network timeout', tag: '+$20', st: 'skip' },
+          { k: '2 · Retry (evt_9001)', v: 'No dedupe check → charges $20 AGAIN!', tag: 'DUPLICATE $40!', st: 'exp' }
+        ]
+      },
+      { id: 'idem', label: 'UNIQUE event_id (safe)', badge: 'SAFE · ONCE ONLY', cls: 'ls-badge-teal',
+        deliveries: '2 (1 original + 1 retry)', charged: '$20 (exact once)', key: 'UNIQUE(event_id)',
+        why: 'The first delivery inserts `evt_9001` atomically and executes the $20 charge. On retry, the UNIQUE constraint recognizes `evt_9001`, skips charging, and safely returns 200 OK.',
+        rows: [
+          { k: '1 · POST /webhook (evt_9001)', v: 'TX: INSERT evt_9001 (UNIQUE) + charge $20', tag: '+$20', st: 'hid' },
+          { k: '2 · Retry (evt_9001)', v: 'UNIQUE hit → already processed → return 200 OK', tag: 'SKIPPED (200)', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Timeouts trigger duplicate webhook deliveries', desc: 'Without deduplication, retrying `evt_9001` charges the customer twice ($40).', mode: 'naive' },
+      { title: 'UNIQUE(event_id) guarantees once-only effect', desc: 'Storing `event_id` inside the DB transaction turns retries into safe 200 OK no-ops.', mode: 'idem' }
+    ],
+    evTitle: 'RFC 9110 §9.2.2', evSub: 'Idempotent method semantics.',
+    evText: 'A request method is idempotent when the intended effect on the server of multiple identical requests is the same as a single request. Idempotency keys extend this safety to POST webhooks.'
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (2 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Số lần nhận webhook', k2: 'Tổng tiền bị trừ (gói 500k)', k3: 'Khóa chống trùng DB',
+    title: 'Nhật ký sự kiện: evt_9001 được gửi 2 lần sau timeout',
+    modes: [
+      { id: 'naive', label: 'Không chống trùng (lỗi)', badge: 'TRỪ 2 LẦN!', cls: 'ls-badge-ember',
+        deliveries: '2 (1 gốc + 1 retry)', charged: '1.000.000đ (trùng!)', key: 'Không có',
+        why: 'Nhà cung cấp không nhận được phản hồi 200 lần đầu do timeout nên gửi lại `evt_9001`. Không có khóa UNIQUE, server chạy nghiệp vụ trừ tiền 2 lần!',
+        rows: [
+          { k: '1 · POST /webhook (evt_9001)', v: 'Trừ 500.000đ → ACK bị rớt do timeout mạng', tag: '+500k', st: 'skip' },
+          { k: '2 · Retry (evt_9001)', v: 'Không kiểm trùng → trừ thêm 500.000đ NỮA!', tag: 'TRÙNG 1.000k!', st: 'exp' }
+        ]
+      },
+      { id: 'idem', label: 'UNIQUE event_id (an toàn)', badge: 'AN TOÀN · ĐÚNG 1 LẦN', cls: 'ls-badge-teal',
+        deliveries: '2 (1 gốc + 1 retry)', charged: '500.000đ (đúng 1 lần)', key: 'UNIQUE(event_id)',
+        why: 'Lần 1 ghi `evt_9001` vào DB (UNIQUE) trong cùng transaction với lệnh trừ tiền. Lần retry gặp trùng khóa, bỏ qua nghiệp vụ và trả `200 OK` an toàn.',
+        rows: [
+          { k: '1 · POST /webhook (evt_9001)', v: 'TX: INSERT evt_9001 (UNIQUE) + trừ 500.000đ', tag: '+500k', st: 'hid' },
+          { k: '2 · Retry (evt_9001)', v: 'Đụng UNIQUE → đã xử lý rồi → trả 200 OK', tag: 'BỎ QUA (200)', st: 'hid' }
+        ]
+      }
+    ],
+    steps: [
+      { title: 'Timeout mạng gây gửi lặp webhook', desc: 'Không có chống trùng, lần retry của `evt_9001` khiến khách bị trừ tiền 2 lần.', mode: 'naive' },
+      { title: 'UNIQUE(event_id) khóa hiệu ứng đúng 1 lần', desc: 'Ghi `event_id` trong cùng transaction DB biến các lần retry thành phản hồi 200 OK an toàn.', mode: 'idem' }
+    ],
+    evTitle: 'RFC 9110 §9.2.2', evSub: 'Ngữ nghĩa idempotent trong HTTP.',
+    evText: 'Một thao tác gọi là idempotent khi thực hiện lặp lại nhiều lần vẫn tạo ra đúng một hiệu ứng như khi thực hiện một lần. `Idempotency-Key` / `event_id` mang thuộc tính này cho POST webhook.'
+  };
+
+  const state = { mode: 'idem', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('wh-tab-explore').textContent = T.tabExplore;
+  byId('wh-tab-studio').textContent = T.tabStudio;
+  byId('wh-btn-evidence').textContent = T.btnEvidence;
+  byId('wh-prev').textContent = T.btnPrev;
+  byId('wh-k1').textContent = T.k1;
+  byId('wh-k2').textContent = T.k2;
+  byId('wh-k3').textContent = T.k3;
+  byId('wh-title').textContent = T.title;
+  byId('wh-ev-title').textContent = T.evTitle;
+  byId('wh-ev-sub').textContent = T.evSub;
+  byId('wh-ev-close').textContent = T.btnClose;
+  byId('wh-ev-body').textContent = T.evText;
+
+  byId('wh-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#wh-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const b = byId('wh-badge'); b.textContent = m.badge; b.className = 'ls-badge mono ' + m.cls;
+    byId('wh-v1').textContent = m.deliveries;
+    byId('wh-v2').textContent = m.charged;
+    byId('wh-v3').textContent = m.key;
+
+    byId('wh-rows').innerHTML = m.rows.map(r => {
+      const cls = r.st === 'hid' ? 'sim-layer-hid' : (r.st === 'skip' ? 'sim-layer-skip' : 'sim-layer-exp');
+      const bCls = r.st === 'hid' ? 'ls-badge-teal' : (r.st === 'skip' ? 'ls-badge-gold' : 'ls-badge-ember');
+      return `<div class="sim-layer ${cls}"><div><div class="mono" style="font-size:12px;font-weight:700;">${r.k}</div><div style="font-size:13px;color:var(--muted);margin-top:2px;">${r.v}</div></div><span class="ls-badge mono ${bCls}" style="flex-shrink:0;">${r.tag}</span></div>`;
+    }).join('');
+    byId('wh-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('wh-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('wh-step-title').textContent = s.title;
+    byId('wh-step-desc').textContent = s.desc;
+    byId('wh-prev').disabled = state.step === 0;
+    byId('wh-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('wh-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('wh-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('wh-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('wh-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('wh-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('wh-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('wh-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('wh-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('wh-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('wh-btn-evidence').addEventListener('click', () => byId('wh-ev-panel').classList.toggle('hidden'));
+  byId('wh-ev-close').addEventListener('click', () => byId('wh-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#wh-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>At-least-once delivery guarantees duplicates will occur whenever responses time out or drop.</li><li>Without deduplication (`event_id` / `Idempotency-Key`), a retry executes payment or fulfillment side effects twice.</li><li>Recording `event_id` under a database UNIQUE constraint inside the same transaction lets you safely return `200 OK` on duplicates.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Which status code should I return for a duplicate webhook?</h3><p>Return `200 OK` (not `500`) so the sender stops retrying an event that you already processed successfully.</p></article><article class="ls-faq-item"><h3>Why isn't `SELECT` followed by `INSERT` safe enough?</h3><p>Concurrent retries can both pass the check before either inserts (race condition). Enforce a database UNIQUE constraint on `event_id`.</p></article><article class="ls-faq-item"><h3>How does this relate to HTTP idempotency?</h3><p>RFC 9110 §9.2.2 defines idempotent methods as having the same intended effect when repeated. An `Idempotency-Key` brings that guarantee to `POST`.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.2.2" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — §9.2.2 — Idempotent Methods</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: The sample $20 payment event is illustrative. Idempotency semantics align with RFC 9110 §9.2.2.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Why Does the Browser Send OPTIONS (CORS Preflight)?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How AI Agents Drive Physical iPhones via VoiceOver &amp; Braille</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/jwt-vs-session-cookie/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: Trade-Offs &amp; Instant Revocation</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare stateless JWTs and stateful Session Cookies: where state lives, database lookups per request, payload readability, and what happens on Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE: How It Stops Authorization Code Interception</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Fixed Window, Sliding Window, and Token Bucket rate limiting — test a boundary burst to see why Fixed Window can allow 2× traffic.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/retry-backoff-jitter/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Retry Storms: How Exponential Backoff + Jitter Save Backends</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare round trips before the first application byte across TCP + TLS 1.3, QUIC 1-RTT, and QUIC 0-RTT — including early-data replay risks.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

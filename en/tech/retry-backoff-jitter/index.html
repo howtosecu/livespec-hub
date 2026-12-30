@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retry, Exponential Backoff &amp; Full Jitter Explained — LiveSpec</title>
+  <meta name="description" content="Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms." />
+  <link rel="canonical" href="https://howtosecu.github.io/livespec-hub/en/tech/retry-backoff-jitter/" />
+  <link rel="alternate" hreflang="vi" href="https://howtosecu.github.io/livespec-hub/vi/tech/retry-backoff-jitter/" />
+  <link rel="alternate" hreflang="en" href="https://howtosecu.github.io/livespec-hub/en/tech/retry-backoff-jitter/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LiveSpec" />
+  <meta property="og:title" content="Retry, Exponential Backoff &amp; Full Jitter Explained — LiveSpec" />
+  <meta property="og:description" content="Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms." />
+  <meta property="og:url" content="https://howtosecu.github.io/livespec-hub/en/tech/retry-backoff-jitter/" />
+  <meta property="og:image" content="https://howtosecu.github.io/livespec-hub/og/retry-backoff-jitter.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/livespec-hub/assets/theme.css" />
+  <script>
+(() => {
+  const saved = localStorage.getItem('ls-theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
+  <script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Retry Storms: How Exponential Backoff + Jitter Save Backends","description":"Visually compare fixed retries, exponential backoff, and full jitter across 100 failing clients to see how jitter eliminates thundering-herd retry storms.","inLanguage":"en","dateModified":"2026-12-30","publisher":{"@type":"Organization","name":"LiveSpec"},"mainEntityOfPage":"https://howtosecu.github.io/livespec-hub/en/tech/retry-backoff-jitter/"},{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it safe to retry every HTTP method automatically?","acceptedAnswer":{"@type":"Answer","text":"No. Under RFC 9110 §9.2.2 only idempotent methods (GET, HEAD, PUT, DELETE) are safe to retry blindly; POST requires an idempotency key."}},{"@type":"Question","name":"How does Full Jitter differ from plain Exponential Backoff?","acceptedAnswer":{"@type":"Answer","text":"Plain backoff sleeps for exactly `base * 2^attempt`. Full Jitter picks a random delay inside `[0, base * 2^attempt]`, breaking client synchronization."}},{"@type":"Question","name":"What if a 429 or 503 includes `Retry-After`?","acceptedAnswer":{"@type":"Answer","text":"Honor the server's `Retry-After` header (RFC 9110 §10.2.3) instead of retrying earlier."}}]}]</script>
+</head>
+<body>
+  <header class="ls-nav">
+    <div class="ls-container ls-nav-inner">
+      <a class="ls-brand" href="/livespec-hub/en/"><span class="ls-dot"></span><span>LiveSpec</span></a>
+      <nav class="ls-nav-actions" aria-label="Navigation">
+        <a class="ls-chip" href="/livespec-hub/en/">Index</a>
+        <a class="ls-chip" href="/livespec-hub/vi/tech/retry-backoff-jitter/">VI</a>
+        <button id="ls-theme-toggle" class="ls-chip" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+  <main class="ls-container">
+    <section class="ls-hero">
+      <div class="ls-eyebrow"><span class="ls-dot"></span><span>tech · 3 min interactive</span></div>
+      <h1>Retry Storms: How Exponential Backoff + Jitter Save Backends</h1>
+      <p class="ls-lead">When an API blips for one second, fixed retries slam the recovering server in synchronized waves (thundering herd). Switch strategies below to see how Exponential Backoff and Full Jitter spread 100 retrying clients out.</p>
+    </section>
+
+    <script>window.__LS_LOCALE__ = "en";</script>
+    <div class="sim-stack" id="rb-app">
+  <div class="sim-toolbar">
+    <div class="sim-tabs" role="tablist">
+      <button id="rb-tab-explore" class="sim-tab" role="tab" aria-selected="true"></button>
+      <button id="rb-tab-studio" class="sim-tab" role="tab" aria-selected="false"></button>
+    </div>
+    <button id="rb-btn-evidence" class="sim-btn-ghost"></button>
+  </div>
+
+  <section id="rb-studio-bar" class="ls-card hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:4px;">
+          <span id="rb-step-badge" class="mono" style="background:var(--orange);color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;"></span>
+          <strong id="rb-step-title" style="font-size:14px;"></strong>
+        </div>
+        <p id="rb-step-desc" style="margin:0;color:var(--muted);font-size:13px;"></p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="rb-prev" class="sim-btn-ghost"></button>
+        <button id="rb-next" class="sim-btn-accent"></button>
+      </div>
+    </div>
+    <div id="rb-dots" style="display:flex;gap:6px;margin-top:12px;"></div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:14px;">
+    <div class="sim-toolbar">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;" id="rb-mode-group"></div>
+      <span id="rb-badge" class="ls-badge mono"></span>
+    </div>
+    <div class="ls-grid-3">
+      <div class="sim-readout"><div class="sim-readout-k" id="rb-k1"></div><div class="sim-readout-v mono" id="rb-v1"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="rb-k2"></div><div class="sim-readout-v mono" id="rb-v2"></div></div>
+      <div class="sim-readout"><div class="sim-readout-k" id="rb-k3"></div><div class="sim-readout-v" id="rb-v3"></div></div>
+    </div>
+  </section>
+
+  <section class="ls-card sim-stack" style="gap:12px;">
+    <strong style="font-size:14px;" id="rb-title"></strong>
+    <div id="rb-bars" style="display:flex;flex-direction:column;gap:10px;"></div>
+    <div id="rb-explain" class="sim-explain"></div>
+  </section>
+
+  <section id="rb-ev-panel" class="ls-card hidden">
+    <div class="sim-toolbar" style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <div>
+        <strong style="font-size:14px;" id="rb-ev-title"></strong>
+        <div style="font-size:12px;color:var(--muted);" id="rb-ev-sub"></div>
+      </div>
+      <button id="rb-ev-close" class="sim-btn-ghost"></button>
+    </div>
+    <div id="rb-ev-body" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12px;"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const LOCALE = window.__LS_LOCALE__ === 'en' ? 'en' : 'vi';
+  const T = LOCALE === 'en' ? {
+    tabExplore: 'Compare', tabStudio: 'Guided (3 steps)', btnEvidence: 'RFC Evidence',
+    btnPrev: '← Prev', btnNext: 'Next →', btnDone: 'Back to Compare', btnClose: 'Close',
+    k1: 'Delay formula', k2: 'Peak simultaneous retries', k3: 'Backend recovery',
+    title: 'Retry arrival spikes across 100 failed clients (0s → 8s)',
+    modes: [
+      { id: 'fixed', label: 'Fixed Delay (2s)', formula: 'sleep = 2s', peak: '100 req/s spike', rec: 'Poor (thundering herd)', badge: 'STORM', cls: 'ls-badge-ember',
+        why: 'Every client sleeps for exactly 2 seconds and slams the backend together at t=2s, t=4s, t=6s, and t=8s.',
+        bins: [ { t: 't = 2s', n: 100, c: 'var(--ember)' }, { t: 't = 4s', n: 100, c: 'var(--ember)' }, { t: 't = 6s', n: 100, c: 'var(--ember)' }, { t: 't = 8s', n: 100, c: 'var(--ember)' } ]
+      },
+      { id: 'backoff', label: 'Exponential Backoff', formula: 'sleep = 1s × 2^n', peak: '100 req/s spike (wider gaps)', rec: 'Medium (still synced)', badge: 'SYNCED WAVES', cls: 'ls-badge-orange',
+        why: 'Gaps double (1s, 2s, 4s, 8s), lowering average load — yet clients that failed together still retry together in synchronized spikes.',
+        bins: [ { t: 't = 1s', n: 100, c: 'var(--orange)' }, { t: 't = 2s', n: 100, c: 'var(--orange)' }, { t: 't = 4s', n: 100, c: 'var(--orange)' }, { t: 't = 8s', n: 100, c: 'var(--orange)' } ]
+      },
+      { id: 'jitter', label: 'Backoff + Full Jitter', formula: 'rand(0, 1s × 2^n)', peak: '~18–26 req/s (smoothed)', rec: 'High (smooth recovery)', badge: 'SPREAD OUT', cls: 'ls-badge-teal',
+        why: 'Randomizing delays within `[0, cap]` breaks synchronization completely, letting the backend recover smoothly.',
+        bins: [ { t: 't = 0–2s', n: 24, c: 'var(--teal)' }, { t: 't = 2–4s', n: 26, c: 'var(--teal)' }, { t: 't = 4–6s', n: 22, c: 'var(--teal)' }, { t: 't = 6–8s', n: 18, c: 'var(--teal)' } ]
+      }
+    ],
+    steps: [
+      { title: 'Fixed retries create endless waves', desc: 'All 100 clients hit at t=2s, 4s, 6s, and 8s simultaneously — keeping the outage alive.', mode: 'fixed' },
+      { title: 'Exponential Backoff widens the gap', desc: 'Retries slow down geometrically, yet clients still arrive in locked spikes.', mode: 'backoff' },
+      { title: 'Full Jitter flattens the spike', desc: 'Random sleep spreads those 100 retries out smoothly so the server can catch its breath.', mode: 'jitter' }
+    ],
+    evTitle: 'RFC 9110 Guidance', evSub: 'Idempotency & Retry-After.',
+    evText: 'RFC 9110 §9.2.2 defines which HTTP methods are idempotent (safe to retry), and §10.2.3 defines `Retry-After` so servers can tell clients when to retry.'
+  } : {
+    tabExplore: 'So sánh', tabStudio: 'Hướng dẫn (3 bước)', btnEvidence: 'Bằng chứng RFC',
+    btnPrev: '← Trước', btnNext: 'Tiếp →', btnDone: 'Về So sánh', btnClose: 'Đóng',
+    k1: 'Công thức thời gian chờ', k2: 'Đỉnh tải dội lại cùng lúc', k3: 'Khả năng hồi phục server',
+    title: 'Phân bố tải retry của 100 client bị lỗi (0s → 8s)',
+    modes: [
+      { id: 'fixed', label: 'Chờ cố định (2s)', formula: 'sleep = 2s', peak: 'Đỉnh 100 req/s', rec: 'Kém (dội bão retry)', badge: 'BÃO RETRY', cls: 'ls-badge-ember',
+        why: 'Cả 100 client đều chờ đúng 2 giây rồi đồng loạt dội lại server tại t=2s, 4s, 6s và 8s.',
+        bins: [ { t: 't = 2s', n: 100, c: 'var(--ember)' }, { t: 't = 4s', n: 100, c: 'var(--ember)' }, { t: 't = 6s', n: 100, c: 'var(--ember)' }, { t: 't = 8s', n: 100, c: 'var(--ember)' } ]
+      },
+      { id: 'backoff', label: 'Exponential Backoff', formula: 'sleep = 1s × 2^n', peak: 'Đỉnh 100 req/s (thưa dần)', rec: 'Trung bình (vẫn đồng bộ)', badge: 'TRÙNG SÓNG', cls: 'ls-badge-orange',
+        why: 'Khoảng nghỉ giãn gấp đôi (1s, 2s, 4s, 8s) nhưng các client rớt cùng lúc vẫn quay lại cùng đúng một tích tắc.',
+        bins: [ { t: 't = 1s', n: 100, c: 'var(--orange)' }, { t: 't = 2s', n: 100, c: 'var(--orange)' }, { t: 't = 4s', n: 100, c: 'var(--orange)' }, { t: 't = 8s', n: 100, c: 'var(--orange)' } ]
+      },
+      { id: 'jitter', label: 'Backoff + Full Jitter', formula: 'rand(0, 1s × 2^n)', peak: '~18–26 req/s (trải đều)', rec: 'Cao (hồi phục mượt)', badge: 'ĐÃ GIÃN TẢI', cls: 'ls-badge-teal',
+        why: 'Ngẫu nhiên hóa thời gian chờ trong `[0, cap]` phá vỡ hoàn toàn sự đồng bộ, giúp backend kịp hồi phục.',
+        bins: [ { t: 't = 0–2s', n: 24, c: 'var(--teal)' }, { t: 't = 2–4s', n: 26, c: 'var(--teal)' }, { t: 't = 4–6s', n: 22, c: 'var(--teal)' }, { t: 't = 6–8s', n: 18, c: 'var(--teal)' } ]
+      }
+    ],
+    steps: [
+      { title: 'Retry cố định tạo bão sóng liên tục', desc: 'Cả 100 client dội lại cùng lúc tại 2s, 4s, 6s, 8s khiến server khó gượng dậy.', mode: 'fixed' },
+      { title: 'Exponential Backoff giãn nhịp', desc: 'Khoảng chờ tăng cấp số nhân nhưng các client vẫn dội thành từng đợt trùng nhau.', mode: 'backoff' },
+      { title: 'Full Jitter san phẳng đỉnh tải', desc: 'Ngẫu nhiên hóa độ trễ giúp 100 request trải đều ra theo thời gian.', mode: 'jitter' }
+    ],
+    evTitle: 'Dẫn chứng RFC 9110', evSub: 'Tính idempotent và header Retry-After.',
+    evText: 'RFC 9110 §9.2.2 quy định các method idempotent an toàn khi retry, và §10.2.3 định nghĩa header `Retry-After` để server chỉ định thời điểm thử lại.'
+  };
+
+  const state = { mode: 'jitter', view: 'explore', step: 0 };
+  const byId = (id) => document.getElementById(id);
+
+  byId('rb-tab-explore').textContent = T.tabExplore;
+  byId('rb-tab-studio').textContent = T.tabStudio;
+  byId('rb-btn-evidence').textContent = T.btnEvidence;
+  byId('rb-prev').textContent = T.btnPrev;
+  byId('rb-k1').textContent = T.k1;
+  byId('rb-k2').textContent = T.k2;
+  byId('rb-k3').textContent = T.k3;
+  byId('rb-title').textContent = T.title;
+  byId('rb-ev-title').textContent = T.evTitle;
+  byId('rb-ev-sub').textContent = T.evSub;
+  byId('rb-ev-close').textContent = T.btnClose;
+  byId('rb-ev-body').textContent = T.evText;
+
+  byId('rb-mode-group').innerHTML = T.modes.map(m =>
+    `<button data-mode="${m.id}" class="sim-choice accent-cobalt" aria-pressed="false" style="font-weight:700;">${m.label}</button>`
+  ).join('');
+
+  function render() {
+    const m = T.modes.find(x => x.id === state.mode);
+    document.querySelectorAll('#rb-mode-group button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+    const b = byId('rb-badge'); b.textContent = m.badge; b.className = 'ls-badge mono ' + m.cls;
+    byId('rb-v1').textContent = m.formula;
+    byId('rb-v2').textContent = m.peak;
+    byId('rb-v3').textContent = m.rec;
+
+    byId('rb-bars').innerHTML = m.bins.map(bin => `
+      <div style="display:grid;grid-template-columns:80px 1fr 64px;gap:10px;align-items:center;">
+        <span class="mono" style="font-size:12px;color:var(--muted);">${bin.t}</span>
+        <div style="height:18px;background:var(--surface-alt);border-radius:999px;overflow:hidden;border:1px solid var(--border);">
+          <div style="height:100%;width:${bin.n}%;background:${bin.c};border-radius:999px;transition:width 240ms ease;"></div>
+        </div>
+        <span class="mono" style="font-size:12px;font-weight:700;text-align:right;">${bin.n} req</span>
+      </div>
+    `).join('');
+    byId('rb-explain').textContent = m.why;
+  }
+
+  function renderStudio() {
+    const s = T.steps[state.step];
+    byId('rb-step-badge').textContent = `${state.step + 1}/${T.steps.length}`;
+    byId('rb-step-title').textContent = s.title;
+    byId('rb-step-desc').textContent = s.desc;
+    byId('rb-prev').disabled = state.step === 0;
+    byId('rb-next').textContent = state.step === T.steps.length - 1 ? T.btnDone : T.btnNext;
+    byId('rb-dots').innerHTML = T.steps.map((_, i) =>
+      `<button data-step="${i}" aria-label="Step ${i + 1}" style="height:6px;border:0;border-radius:999px;width:${i === state.step ? '28px' : '10px'};background:${i === state.step ? 'var(--orange)' : 'rgba(155,153,145,0.45)'};"></button>`
+    ).join('');
+    byId('rb-dots').querySelectorAll('button').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+  }
+
+  function goStep(idx) {
+    state.step = Math.max(0, Math.min(T.steps.length - 1, idx));
+    state.mode = T.steps[state.step].mode;
+    renderStudio();
+    render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    byId('rb-tab-explore').setAttribute('aria-selected', String(view === 'explore'));
+    byId('rb-tab-studio').setAttribute('aria-selected', String(view === 'studio'));
+    byId('rb-studio-bar').classList.toggle('hidden', view !== 'studio');
+    if (view === 'studio') goStep(state.step);
+  }
+
+  byId('rb-tab-explore').addEventListener('click', () => setView('explore'));
+  byId('rb-tab-studio').addEventListener('click', () => setView('studio'));
+  byId('rb-prev').addEventListener('click', () => goStep(state.step - 1));
+  byId('rb-next').addEventListener('click', () => state.step === T.steps.length - 1 ? setView('explore') : goStep(state.step + 1));
+  byId('rb-btn-evidence').addEventListener('click', () => byId('rb-ev-panel').classList.toggle('hidden'));
+  byId('rb-ev-close').addEventListener('click', () => byId('rb-ev-panel').classList.add('hidden'));
+  document.querySelectorAll('#rb-mode-group button').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+
+  render();
+})();
+</script>
+
+
+    <section class="ls-section ls-card">
+      <h2>Key Takeaways</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;"><li>Fixed-interval retries keep failing clients locked in sync, hammering an already overloaded backend.</li><li>Exponential Backoff (1s → 2s → 4s → 8s…) lowers total frequency yet still arrives in synchronized spikes.</li><li>Full Jitter randomizes each delay within `[0, cap]`, flattening spikes so the server can actually recover.</li></ul>
+    </section>
+
+    <section class="ls-section">
+      <h2>Frequently Asked Questions</h2>
+      <article class="ls-faq-item"><h3>Is it safe to retry every HTTP method automatically?</h3><p>No. Under RFC 9110 §9.2.2 only idempotent methods (GET, HEAD, PUT, DELETE) are safe to retry blindly; POST requires an idempotency key.</p></article><article class="ls-faq-item"><h3>How does Full Jitter differ from plain Exponential Backoff?</h3><p>Plain backoff sleeps for exactly `base * 2^attempt`. Full Jitter picks a random delay inside `[0, base * 2^attempt]`, breaking client synchronization.</p></article><article class="ls-faq-item"><h3>What if a 429 or 503 includes `Retry-After`?</h3><p>Honor the server's `Retry-After` header (RFC 9110 §10.2.3) instead of retrying earlier.</p></article>
+    </section>
+
+    <section class="ls-section ls-card">
+      <h2>Primary Standards & References</h2>
+      <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;"><li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.2.2" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:var(--cobalt);"><strong>RFC 9110</strong></a> — §9.2.2 Idempotent Methods &amp; §10.2.3 Retry-After</li></ul>
+      <p style="margin:12px 0 0;font-size:13px;color:var(--muted);">Note: The 100-client retry distribution is illustrative to show synchronized waves; idempotency and Retry-After guidance follow RFC 9110.</p>
+    </section>
+    <section class="ls-section">
+        <h2>Related Explainers</h2>
+        <div class="ls-grid-2"><a class="ls-article-card" href="/livespec-hub/en/tech/cors-preflight-explained/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Why Does the Browser Send OPTIONS (CORS Preflight)?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually see when browsers trigger a CORS OPTIONS preflight vs sending a simple request, and why CORS errors happen in browsers but not curl.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/dns-doh-dot/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Traditional DNS vs DoT vs DoH: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare plaintext DNS (UDP/53), DNS over TLS (DoT, TCP/853), and DNS over HTTPS (DoH, HTTPS/443): encryption, port visibility, and network blocking trade-offs.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/forward-vs-reverse-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Forward Proxy vs Reverse Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Forward and Reverse Proxies under RFC 9110: which side they sit on, whose IP they hide, TLS termination, load balancing, and Forwarded headers.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http-vs-socks5-proxy/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP Proxy vs SOCKS5 Proxy: What Is the Difference?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP Proxy, HTTP CONNECT tunneling, and SOCKS5 (RFC 1928): TCP vs UDP support, header parsing, authentication, and when to use each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/http2-vs-http3-quic/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): What Actually Changes?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare HTTP/1.1, HTTP/2 over TCP, and HTTP/3 over QUIC/UDP: toggle packet loss on Stream A to watch Head-of-Line Blocking vs independent streams.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/ios-voiceover-braille-automation/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How AI Agents Drive Physical iPhones via VoiceOver &amp; Braille</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how niw/MobileAutomation uses a Raspberry Pi Pico as a Braille display and HID pointer on iOS to send inputs and stream screen-state updates.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/isp-dpi/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">How Does ISP Deep Packet Inspection (DPI) Work?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually explore how ISP Deep Packet Inspection reads L3, L4, and L7 packet layers, why TLS 1.3 still exposes SNI, and how DoH, ECH, and VPN narrow DPI visibility.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/jwt-vs-session-cookie/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">JWT vs Session Cookie: Trade-Offs &amp; Instant Revocation</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare stateless JWTs and stateful Session Cookies: where state lives, database lookups per request, payload readability, and what happens on Logout.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/oauth2-pkce-flow/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">OAuth 2.0 + PKCE: How It Stops Authorization Code Interception</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually step through OAuth 2.0 + PKCE: code_verifier, SHA-256 code_challenge, and what happens when an attacker intercepts the authorization code.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/proxy-vs-vpn-routing/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Proxy vs VPN: Routing Scope &amp; Encryption Explained</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Proxies (HTTP/SOCKS5) and VPNs: per-app vs OS-level L3 routing, tunnel encryption, DNS leak risks, and when to choose each.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/rate-limit-algorithms/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Fixed Window, Sliding Window, and Token Bucket rate limiting — test a boundary burst to see why Fixed Window can allow 2× traffic.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tcp-3way-vs-quic-0rtt/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TCP + TLS 1.3 vs QUIC 1-RTT &amp; 0-RTT Handshakes</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare round trips before the first application byte across TCP + TLS 1.3, QUIC 1-RTT, and QUIC 0-RTT — including early-data replay risks.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/tls-handshake-ech/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Compare TLS 1.2, TLS 1.3, and TLS 1.3 + ECH visually: round trips (RTT), plaintext vs encrypted handshake messages, and how HPKE protects the Inner ClientHello.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/webhook-idempotency/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Webhook Idempotency: Stop Double-Charging on Network Retries</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually test what happens when a payment webhook is delivered twice after a timeout — and how a unique event_id / Idempotency-Key keeps side effects strictly once.</p>
+          </a><a class="ls-article-card" href="/livespec-hub/en/tech/websocket-vs-sse-polling/">
+            <span class="ls-badge ls-badge-orange" style="margin-bottom:8px;">tech</span>
+            <h3 style="margin:0 0 6px;font-size:16px;">Polling vs SSE vs WebSocket: Which Real-Time Pattern Fits?</h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;">Visually compare Short Polling, Server-Sent Events (SSE), and WebSocket (RFC 6455): data direction, HTTP overhead, auto-reconnect, and ideal use cases.</p>
+          </a></div>
+      </section>
+  </main>
+  <footer class="ls-container ls-footer">
+    <span><strong>LiveSpec</strong> · Interactive explainers backed by specs.</span>
+    <span>Interactive explainers backed by primary specs</span>
+  </footer>
+  <script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('ls-theme-toggle');
+  if (!btn) return;
+  const sync = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('ls-theme', next);
+    sync();
+  });
+});
+</script>
+</body>
+</html>

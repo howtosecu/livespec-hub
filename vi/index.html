@@ -44,6 +44,15 @@
     <section class="ls-section">
       <h2>Thư viện mô phỏng</h2>
       <div class="ls-grid-2">
+      <a class="ls-article-card" href="/livespec-hub/vi/tech/cors-preflight-explained/">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span class="ls-badge ls-badge-orange">tech</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">3 phút tương tác</span>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">Tại sao trình duyệt gửi OPTIONS (CORS Preflight) trước khi gọi API?</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan khi nào trình duyệt gửi CORS Preflight OPTIONS, khi nào bỏ qua (simple request), và tại sao lỗi CORS xảy ra ở trình duyệt chứ không phải curl.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">CORS</span> <span class="ls-badge">HTTP</span> <span class="ls-badge">Browser</span></div>
+      </a>
       <a class="ls-article-card" href="/livespec-hub/vi/tech/dns-doh-dot/">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
           <span class="ls-badge ls-badge-orange">tech</span>
@@ -107,6 +116,15 @@
         <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan sự khác biệt giữa JWT (stateless token) và Session Cookie (stateful): lưu trạng thái ở đâu, tra cứu DB mỗi request, và thu hồi quyền ngay khi bấm Logout.</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">JWT</span> <span class="ls-badge">Cookie</span> <span class="ls-badge">Auth</span></div>
       </a>
+      <a class="ls-article-card" href="/livespec-hub/vi/tech/oauth2-pkce-flow/">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span class="ls-badge ls-badge-orange">tech</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">4 phút tương tác</span>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">OAuth 2.0 + PKCE hoạt động thế nào &amp; chặn đánh cắp Code ra sao?</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan luồng OAuth 2.0 Authorization Code + PKCE: code_verifier, code_challenge (SHA-256) và điều gì xảy ra khi kẻ tấn công chặn được Authorization Code.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">OAuth2</span> <span class="ls-badge">PKCE</span> <span class="ls-badge">Auth</span></div>
+      </a>
       <a class="ls-article-card" href="/livespec-hub/vi/tech/proxy-vs-vpn-routing/">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
           <span class="ls-badge ls-badge-orange">tech</span>
@@ -115,6 +133,24 @@
         <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">Proxy vs VPN khác nhau thế nào về định tuyến &amp; mã hóa?</h2>
         <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan sự khác biệt giữa Proxy (HTTP/SOCKS5) và VPN: phạm vi ứng dụng, mã hóa toàn bộ đường hầm L3, nguy cơ rò rỉ DNS và khi nào nên dùng mỗi loại.</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">Proxy</span> <span class="ls-badge">VPN</span> <span class="ls-badge">Routing</span></div>
+      </a>
+      <a class="ls-article-card" href="/livespec-hub/vi/tech/rate-limit-algorithms/">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span class="ls-badge ls-badge-orange">tech</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">4 phút tương tác</span>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">Rate Limiting: Fixed Window vs Sliding Window vs Token Bucket</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan 3 thuật toán giới hạn tốc độ API: Fixed Window (bị lỗi dồn biên), Sliding Window và Token Bucket (cho phép burst có kiểm soát) kèm chuẩn HTTP 429.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">Rate Limit</span> <span class="ls-badge">API</span> <span class="ls-badge">Backend</span></div>
+      </a>
+      <a class="ls-article-card" href="/livespec-hub/vi/tech/retry-backoff-jitter/">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span class="ls-badge ls-badge-orange">tech</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">3 phút tương tác</span>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">Retry storm: Exponential Backoff + Jitter cứu backend thế nào?</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan cách hàng trăm client retry đồng loạt đánh sập backend (thundering herd) và cách Exponential Backoff + Full Jitter rải đều tải hồi phục.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">Retry</span> <span class="ls-badge">Backoff</span> <span class="ls-badge">Jitter</span></div>
       </a>
       <a class="ls-article-card" href="/livespec-hub/vi/tech/tcp-3way-vs-quic-0rtt/">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
@@ -133,6 +169,15 @@
         <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">TLS 1.3 Handshake &amp; Encrypted Client Hello (ECH)</h2>
         <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">So sánh trực quan TLS 1.2, TLS 1.3 và TLS 1.3 + ECH: số vòng RTT, thông điệp nào gửi dạng chữ rõ, và cách HPKE mã hóa Inner ClientHello để ẩn SNI khỏi ISP.</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">TLS 1.3</span> <span class="ls-badge">ECH</span> <span class="ls-badge">HPKE</span></div>
+      </a>
+      <a class="ls-article-card" href="/livespec-hub/vi/tech/webhook-idempotency/">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span class="ls-badge ls-badge-orange">tech</span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">3 phút tương tác</span>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.02em;">Webhook Idempotency: làm sao không trừ tiền 2 lần khi retry?</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Khám phá trực quan cách thiết kế Idempotency-Key cho webhook/POST API: chuyện gì xảy ra khi mạng timeout và nhà cung cấp gửi lại đúng sự kiện thanh toán đó lần thứ 2.</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;"><span class="ls-badge">Webhook</span> <span class="ls-badge">Idempotency</span> <span class="ls-badge">Payments</span></div>
       </a>
       <a class="ls-article-card" href="/livespec-hub/vi/tech/websocket-vs-sse-polling/">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
